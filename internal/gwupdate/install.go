@@ -1,8 +1,10 @@
 package gwupdate
 
 import (
+	"archive/tar"
 	"archive/zip"
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -150,6 +152,8 @@ func Install(ctx context.Context, target, version, root string, log io.Writer) e
 		return installStandalone(ctx, target, version, root, log)
 	case TargetKubectl:
 		return installKubectl(ctx, version, root, log)
+	case TargetHelm:
+		return installHelm(ctx, version, root, log)
 	default:
 		return &InstallError{Target: target, Version: version, Reason: "unknown target"}
 	}
@@ -487,6 +491,97 @@ func installKubectl(ctx context.Context, version, root string, log io.Writer) er
 		return &InstallError{Target: target, Version: version, Reason: "the binary could not be made active", Err: err}
 	}
 	logf(log, "kubectl %s is active", version)
+	return nil
+}
+
+// HelmBaseURL is the base URL for Helm release tarballs and sha256sum files.
+var HelmBaseURL = "https://get.helm.sh"
+
+func installHelm(ctx context.Context, version, root string, log io.Writer) error {
+	target := TargetHelm
+	version = strings.TrimLeft(version, "vV")
+	if !kubectlRelease.MatchString(version) {
+		return &InstallError{Target: target, Version: version, Reason: "the version is not a release number"}
+	}
+	if root == "" {
+		return &InstallError{Target: target, Version: version, Reason: "the managed directory is not set"}
+	}
+	m := ManagedDir{Root: root}
+	final := filepath.Join(m.VersionsDir(), "helm-"+version)
+	link := filepath.Join(m.BinDir(), "helm")
+
+	plat := runtime.GOOS + "-" + runtime.GOARCH
+	archiveName := fmt.Sprintf("helm-v%s-%s.tar.gz", version, plat)
+	base := HelmBaseURL + "/" + archiveName
+	logf(log, "downloading helm %s", version)
+
+	sumBody, err := download(ctx, base+".sha256sum", manifestCap)
+	if err != nil {
+		return &InstallError{Target: target, Version: version, Reason: "the checksum could not be downloaded", Err: err}
+	}
+	fields := strings.Fields(string(sumBody))
+	if len(fields) == 0 || !isHex(fields[0]) {
+		return &InstallError{Target: target, Version: version, Reason: "the checksum file holds no SHA-256 value"}
+	}
+	tgz, err := download(ctx, base, downloadCap)
+	if err != nil {
+		return &InstallError{Target: target, Version: version, Reason: "the release could not be downloaded", Err: err}
+	}
+	sum := sha256.Sum256(tgz)
+	if hex.EncodeToString(sum[:]) != fields[0] {
+		return &InstallError{Target: target, Version: version, Reason: "the checksum does not match the release", Hint: "nothing was installed"}
+	}
+	logf(log, "checksum verified")
+
+	gz, err := gzip.NewReader(bytes.NewReader(tgz))
+	if err != nil {
+		return &InstallError{Target: target, Version: version, Reason: "the release archive is invalid", Err: err}
+	}
+	defer gz.Close()
+
+	tr := tar.NewReader(gz)
+	wantEntry := plat + "/helm"
+	var binData []byte
+	for {
+		hdr, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return &InstallError{Target: target, Version: version, Reason: "failed reading release archive", Err: err}
+		}
+		if hdr.Name == wantEntry && hdr.Typeflag == tar.TypeReg {
+			binData, err = io.ReadAll(io.LimitReader(tr, downloadCap))
+			if err != nil {
+				return &InstallError{Target: target, Version: version, Reason: "failed extracting helm binary", Err: err}
+			}
+			break
+		}
+	}
+	if len(binData) == 0 {
+		return &InstallError{Target: target, Version: version, Reason: "helm binary not found in archive"}
+	}
+
+	if err := os.MkdirAll(m.VersionsDir(), 0755); err != nil {
+		return &InstallError{Target: target, Version: version, Reason: "the install directory could not be created", Err: err}
+	}
+	cand, err := writeCandidate(m.VersionsDir(), "helm", binData)
+	if err != nil {
+		return &InstallError{Target: target, Version: version, Reason: "the binary could not be written", Err: err}
+	}
+	out, err := exec.CommandContext(ctx, cand, "version", "--short").Output()
+	if err != nil || !strings.Contains(string(out), version) {
+		_ = os.Remove(cand)
+		return &InstallError{Target: target, Version: version, Reason: "the new helm binary did not pass smoke test", Err: err}
+	}
+	if err := os.Rename(cand, final); err != nil {
+		_ = os.Remove(cand)
+		return &InstallError{Target: target, Version: version, Reason: "the binary could not be put in place", Err: err}
+	}
+	if err := pointSymlink(link, final); err != nil {
+		return &InstallError{Target: target, Version: version, Reason: "the binary could not be made active", Err: err}
+	}
+	logf(log, "helm %s is active", version)
 	return nil
 }
 

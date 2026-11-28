@@ -751,16 +751,46 @@ async function kmLoadCliStatus(checkUpdate) {
     const d = await res.json();
     const kVer = d.kubectl?.version ? `kubectl v${d.kubectl.version}` : 'kubectl missing';
     const hVer = d.helm?.version ? `helm v${d.helm.version}` : 'helm missing';
-    let extra = '';
-    if (checkUpdate) {
-      const ku = d.kubectl_update?.status === 'update' ? ` (update -> v${d.kubectl_update.latest})` : (d.kubectl_update?.status === 'current' ? ' (up to date)' : '');
-      const hu = d.helm_update?.status === 'update' ? ` (update -> v${d.helm_update.latest})` : (d.helm_update?.status === 'current' ? ' (up to date)' : '');
-      extra = ` | ${kVer}${ku} · ${hVer}${hu}`;
-      el.textContent = `${kVer}${ku} · ${hVer}${hu}`;
+    if (!checkUpdate) {
+      el.textContent = `${kVer} · ${hVer}`;
       return;
     }
-    el.textContent = `${kVer} · ${hVer}` + extra;
+    const parts = [];
+    if (d.kubectl_update?.status === 'update') {
+      parts.push(`<span>${escapeHtml(kVer)}</span> <button type="button" class="btn btn-primary btn-sm" style="padding:2px 8px;font-size:11px;" onclick="kmInstallCli('kubectl','${escapeHtml(d.kubectl_update.latest)}')">Update kubectl &rarr; v${escapeHtml(d.kubectl_update.latest)}</button>`);
+    } else {
+      const ku = d.kubectl_update?.status === 'current' ? ' (up to date)' : '';
+      parts.push(`<span>${escapeHtml(kVer + ku)}</span>`);
+    }
+    if (d.helm_update?.status === 'update') {
+      parts.push(`<span>${escapeHtml(hVer)}</span> <button type="button" class="btn btn-primary btn-sm" style="padding:2px 8px;font-size:11px;" onclick="kmInstallCli('helm','${escapeHtml(d.helm_update.latest)}')">Update helm &rarr; v${escapeHtml(d.helm_update.latest)}</button>`);
+    } else {
+      const hu = d.helm_update?.status === 'current' ? ' (up to date)' : '';
+      parts.push(`<span>${escapeHtml(hVer + hu)}</span>`);
+    }
+    el.innerHTML = parts.join(' · ');
   } catch (_) {}
+}
+
+async function kmInstallCli(tool, version) {
+  const el = document.getElementById('kmCliBadge');
+  if (el) el.textContent = `Updating ${tool} to v${version}...`;
+  try {
+    const url = tool === 'helm' ? '/api/k8s/helm/install' : '/api/kube/cli/install';
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ version }),
+    });
+    if (!res.ok) {
+      const txt = await res.text();
+      if (el) el.textContent = `Update ${tool} failed: ${txt}`;
+      return;
+    }
+    await kmLoadCliStatus(false);
+  } catch (e) {
+    if (el) el.textContent = `Update ${tool} failed: ${String(e)}`;
+  }
 }
 
 function kmCheckCliUpdates() { kmLoadCliStatus(true); }
@@ -3234,4 +3264,4 @@ function drawKubeTopologyEdges(edges) {
   });
 }
 
-export { saveKubeWorkspaces, kubeApiBase, kubeWsParam, kubeHostClusterName, kubeTargetInfo, kubeSameTarget, renderKubeWorkspaces, closeKubeWorkspace, kubeProviderLabel, loadKubeClusters, handleKubeEnvelope, getSelectedKubeMode, updateKubeModeChip, findHostForKubeNode, detectKubeClusters, formatKubeMemory, kubeAge, kubeEmptyHtml, populateKubeHostSelect, updateKubeHostPickerBtn, toggleKubeHostPicker, closeKubeHostPicker, onKubeHostPickerBtnKeydown, onKubeHostPickerKeydown, updateKubePickerHighlight, renderKubeHostPickerList, pickKubeHost, onSelectKubeHost, loadKubeNamespaces, renderKubeRefreshStatus, switchKubeTab, onKubeNamespaceChange, refreshKubeCurrentTab, loadKubeTabData, kubeFetchTab, loadKubeNodes, kubeWorkloadIsProblem, renderKubeWorkloadsTable, loadKubeWorkloads, kubePodIsProblem, onKubePodsFilterChange, renderKubePodsTable, loadKubePods, loadKubeServices, onKubeEventsFilterChange, renderKubeEventsTable, loadKubeEvents, loadKubeGenericResource, openKubeGenericMenu, loadKubeApply, onKubeApplyYamlInput, clearKubeApply, submitKubeDiff, kubeBusy, kubeAction, kubeGetOutput, submitKubeApply, openKubeNodeMenu, openKubeWorkloadMenu, openKubePodMenu, openKubeServiceMenu, openKubeScaleModal, submitKubeScale, kubeDeletePod, kubeDescribe, promptKubeContainer, submitKubeContainerChoice, kubePodExec, stopKubeLogs, openKubeLogs, onKubeLogsParamChange, connectKubeLogsStream, copyKubeLogs, kubeAutoRefreshIntervalSec, stopKubeAutorefresh, restartKubeAutorefresh, openKubeYamlEditor, initKubeYamlEditor, onKubeYamlEditorInput, submitKubeYamlDiff, submitKubeYamlApply, setKubeLogsCount, appendKubeLogText, onKubeLogsFilterInput, openKubeWorkloadLogs, openKubeDrain, renderKubeDrainPreview, confirmKubeDrain, showToastDrainUncordon, setKubeClusterError, openKubeClusterModal, loadKubeClusterFile, loadKubeClusterContexts, onKubeClusterContextChange, submitKubeClusterModal, editKubeCurrentCluster, currentKubeHostClusterId, openKubeHostClusterModal, submitKubeHostClusterModal, deleteKubeCluster, openKubeCliModal, checkKubeCli, installKubeCli, switchKubeCli, revertKubeCliToSystem, openKubeTopology, closeKubeTopology, renderKubeTopology, drawKubeTopologyEdges, openKubePortForward, submitKubePortForward, renderKubeManifestsTab, loadKubeManifestsList, selectKubeManifest, onKmClusterChange, execKubeManifest, loadHelmHistory, deleteKubeManifest, openKubeManifestModal, saveKubeManifest, kmSelectFile, kmAddFile, kmDeleteFile, kmRenameActiveFile, onKmEngineChange, onKmSourceChange, kmSyncGitRepo, kmToggleNewGitBox, kmCloneNewGitRepo, kmCheckCliUpdates };
+export { saveKubeWorkspaces, kubeApiBase, kubeWsParam, kubeHostClusterName, kubeTargetInfo, kubeSameTarget, renderKubeWorkspaces, closeKubeWorkspace, kubeProviderLabel, loadKubeClusters, handleKubeEnvelope, getSelectedKubeMode, updateKubeModeChip, findHostForKubeNode, detectKubeClusters, formatKubeMemory, kubeAge, kubeEmptyHtml, populateKubeHostSelect, updateKubeHostPickerBtn, toggleKubeHostPicker, closeKubeHostPicker, onKubeHostPickerBtnKeydown, onKubeHostPickerKeydown, updateKubePickerHighlight, renderKubeHostPickerList, pickKubeHost, onSelectKubeHost, loadKubeNamespaces, renderKubeRefreshStatus, switchKubeTab, onKubeNamespaceChange, refreshKubeCurrentTab, loadKubeTabData, kubeFetchTab, loadKubeNodes, kubeWorkloadIsProblem, renderKubeWorkloadsTable, loadKubeWorkloads, kubePodIsProblem, onKubePodsFilterChange, renderKubePodsTable, loadKubePods, loadKubeServices, onKubeEventsFilterChange, renderKubeEventsTable, loadKubeEvents, loadKubeGenericResource, openKubeGenericMenu, loadKubeApply, onKubeApplyYamlInput, clearKubeApply, submitKubeDiff, kubeBusy, kubeAction, kubeGetOutput, submitKubeApply, openKubeNodeMenu, openKubeWorkloadMenu, openKubePodMenu, openKubeServiceMenu, openKubeScaleModal, submitKubeScale, kubeDeletePod, kubeDescribe, promptKubeContainer, submitKubeContainerChoice, kubePodExec, stopKubeLogs, openKubeLogs, onKubeLogsParamChange, connectKubeLogsStream, copyKubeLogs, kubeAutoRefreshIntervalSec, stopKubeAutorefresh, restartKubeAutorefresh, openKubeYamlEditor, initKubeYamlEditor, onKubeYamlEditorInput, submitKubeYamlDiff, submitKubeYamlApply, setKubeLogsCount, appendKubeLogText, onKubeLogsFilterInput, openKubeWorkloadLogs, openKubeDrain, renderKubeDrainPreview, confirmKubeDrain, showToastDrainUncordon, setKubeClusterError, openKubeClusterModal, loadKubeClusterFile, loadKubeClusterContexts, onKubeClusterContextChange, submitKubeClusterModal, editKubeCurrentCluster, currentKubeHostClusterId, openKubeHostClusterModal, submitKubeHostClusterModal, deleteKubeCluster, openKubeCliModal, checkKubeCli, installKubeCli, switchKubeCli, revertKubeCliToSystem, openKubeTopology, closeKubeTopology, renderKubeTopology, drawKubeTopologyEdges, openKubePortForward, submitKubePortForward, renderKubeManifestsTab, loadKubeManifestsList, selectKubeManifest, onKmClusterChange, execKubeManifest, loadHelmHistory, deleteKubeManifest, openKubeManifestModal, saveKubeManifest, kmSelectFile, kmAddFile, kmDeleteFile, kmRenameActiveFile, onKmEngineChange, onKmSourceChange, kmSyncGitRepo, kmToggleNewGitBox, kmCloneNewGitRepo, kmCheckCliUpdates, kmInstallCli };

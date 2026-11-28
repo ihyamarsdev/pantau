@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -38,6 +39,32 @@ func (s *Server) handleKubeCliStatus(w http.ResponseWriter, r *http.Request) {
 		resp["helm_update"] = gwupdate.Check(r.Context(), gwupdate.TargetHelm, helm.Version)
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// handleKubeHelmInstall downloads, verifies, and installs the requested Helm release.
+// POST /api/k8s/helm/install
+func (s *Server) handleKubeHelmInstall(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	var body struct {
+		Version string `json:"version"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.Version) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "version is required"})
+		return
+	}
+	var logBuf bytes.Buffer
+	if err := gwupdate.Install(r.Context(), gwupdate.TargetHelm, strings.TrimSpace(body.Version), gwupdate.Dir().Root, &logBuf); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]interface{}{"error": err.Error(), "log": logBuf.String()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"ok":   true,
+		"helm": inspector.DetectHelm(),
+		"log":  logBuf.String(),
+	})
 }
 
 // handleKubeManifests handles GET /api/k8s/manifests and POST /api/k8s/manifests.

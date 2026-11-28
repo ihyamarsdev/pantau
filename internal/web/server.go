@@ -499,6 +499,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/api/kube/cli/switch", s.authMiddleware(s.handleKubeCliSwitch))
 	s.mux.HandleFunc("/api/kube/cli/versions/", s.authMiddleware(s.handleKubeCliVersion))
 	s.mux.HandleFunc("/api/k8s/cli-status", s.authMiddleware(s.handleKubeCliStatus))
+	s.mux.HandleFunc("/api/k8s/helm/install", s.authMiddleware(s.handleKubeHelmInstall))
 	s.mux.HandleFunc("/api/k8s/manifests", s.authMiddleware(s.handleKubeManifests))
 	s.mux.HandleFunc("/api/k8s/manifests/", s.authMiddleware(s.handleKubeManifestRoute))
 	s.mux.HandleFunc("/api/cloudflare/accounts", s.authMiddleware(s.handleCloudflareAccounts))
