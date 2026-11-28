@@ -987,6 +987,48 @@ async function kmSyncGitRepo(repoId, statusElId) {
   }
 }
 
+function kmToggleNewGitBox() {
+  const box = document.getElementById('kmNewGitBox');
+  if (box) box.style.display = box.style.display === 'none' ? 'block' : 'none';
+}
+
+async function kmCloneNewGitRepo() {
+  const url = (document.getElementById('kmNewGitUrl')?.value || '').trim();
+  const branch = (document.getElementById('kmNewGitBranch')?.value || '').trim();
+  const statusEl = document.getElementById('kmGitSyncStatus');
+  if (!url) {
+    if (statusEl) statusEl.textContent = 'Please enter a Git repository URL.';
+    return;
+  }
+  if (statusEl) statusEl.textContent = 'Cloning repository...';
+  try {
+    const res = await fetch('/api/repos', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url, branch, auth: 'none' }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (statusEl) statusEl.textContent = 'Clone failed: ' + (data.error || res.statusText);
+      return;
+    }
+    const repo = data.repo || data;
+    const sel = document.getElementById('kmGitRepoId');
+    if (sel && repo?.id) {
+      const opt = document.createElement('option');
+      opt.value = String(repo.id);
+      opt.textContent = `${repo.name} (${repo.branch || 'default'})`;
+      opt.selected = true;
+      sel.appendChild(opt);
+    }
+    const box = document.getElementById('kmNewGitBox');
+    if (box) box.style.display = 'none';
+    if (statusEl) statusEl.textContent = `Cloned & selected: ${repo.name || url}`;
+  } catch (e) {
+    if (statusEl) statusEl.textContent = 'Clone failed: ' + String(e);
+  }
+}
+
 async function openKubeManifestModal(id) {
   const existing = id ? _kubeManifestsCache.find(x => x.id === id) : null;
   let repos = [];
@@ -1044,6 +1086,14 @@ async function openKubeManifestModal(id) {
           ${repoOpts}
         </select>
         <button type="button" class="btn btn-sm" onclick="kmSyncGitRepo()">Git Sync</button>
+        <button type="button" class="btn btn-sm" onclick="kmToggleNewGitBox()">+ New Git URL</button>
+      </div>
+      <div id="kmNewGitBox" style="display:none;margin-bottom:8px;padding:8px;background:var(--bg-secondary);border-radius:6px;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <input id="kmNewGitUrl" class="form-input" style="flex:2;min-width:220px;" placeholder="https://github.com/org/repo.git or git@..." />
+          <input id="kmNewGitBranch" class="form-input" style="flex:1;min-width:120px;" placeholder="Branch (optional)" />
+          <button type="button" class="btn btn-primary btn-sm" onclick="kmCloneNewGitRepo()">Clone &amp; Select</button>
+        </div>
       </div>
       <input id="kmGitPath" class="form-input" placeholder="Subfolder / Path in repo (e.g. k8s/overlays/eks or charts/app)" value="${escapeHtml(existing?.git_path || '')}" />
       <div id="kmGitSyncStatus" style="font-size:12px;color:var(--text-muted);margin-top:6px;"></div>
@@ -3144,4 +3194,4 @@ function drawKubeTopologyEdges(edges) {
   });
 }
 
-export { saveKubeWorkspaces, kubeApiBase, kubeWsParam, kubeHostClusterName, kubeTargetInfo, kubeSameTarget, renderKubeWorkspaces, closeKubeWorkspace, kubeProviderLabel, loadKubeClusters, handleKubeEnvelope, getSelectedKubeMode, updateKubeModeChip, findHostForKubeNode, detectKubeClusters, formatKubeMemory, kubeAge, kubeEmptyHtml, populateKubeHostSelect, updateKubeHostPickerBtn, toggleKubeHostPicker, closeKubeHostPicker, onKubeHostPickerBtnKeydown, onKubeHostPickerKeydown, updateKubePickerHighlight, renderKubeHostPickerList, pickKubeHost, onSelectKubeHost, loadKubeNamespaces, renderKubeRefreshStatus, switchKubeTab, onKubeNamespaceChange, refreshKubeCurrentTab, loadKubeTabData, kubeFetchTab, loadKubeNodes, kubeWorkloadIsProblem, renderKubeWorkloadsTable, loadKubeWorkloads, kubePodIsProblem, onKubePodsFilterChange, renderKubePodsTable, loadKubePods, loadKubeServices, onKubeEventsFilterChange, renderKubeEventsTable, loadKubeEvents, loadKubeGenericResource, openKubeGenericMenu, loadKubeApply, onKubeApplyYamlInput, clearKubeApply, submitKubeDiff, kubeBusy, kubeAction, kubeGetOutput, submitKubeApply, openKubeNodeMenu, openKubeWorkloadMenu, openKubePodMenu, openKubeServiceMenu, openKubeScaleModal, submitKubeScale, kubeDeletePod, kubeDescribe, promptKubeContainer, submitKubeContainerChoice, kubePodExec, stopKubeLogs, openKubeLogs, onKubeLogsParamChange, connectKubeLogsStream, copyKubeLogs, kubeAutoRefreshIntervalSec, stopKubeAutorefresh, restartKubeAutorefresh, openKubeYamlEditor, initKubeYamlEditor, onKubeYamlEditorInput, submitKubeYamlDiff, submitKubeYamlApply, setKubeLogsCount, appendKubeLogText, onKubeLogsFilterInput, openKubeWorkloadLogs, openKubeDrain, renderKubeDrainPreview, confirmKubeDrain, showToastDrainUncordon, setKubeClusterError, openKubeClusterModal, loadKubeClusterFile, loadKubeClusterContexts, onKubeClusterContextChange, submitKubeClusterModal, editKubeCurrentCluster, currentKubeHostClusterId, openKubeHostClusterModal, submitKubeHostClusterModal, deleteKubeCluster, openKubeCliModal, checkKubeCli, installKubeCli, switchKubeCli, revertKubeCliToSystem, openKubeTopology, closeKubeTopology, renderKubeTopology, drawKubeTopologyEdges, openKubePortForward, submitKubePortForward, renderKubeManifestsTab, loadKubeManifestsList, selectKubeManifest, onKmClusterChange, execKubeManifest, loadHelmHistory, deleteKubeManifest, openKubeManifestModal, saveKubeManifest, kmSelectFile, kmAddFile, kmDeleteFile, kmRenameActiveFile, onKmEngineChange, onKmSourceChange, kmSyncGitRepo };
+export { saveKubeWorkspaces, kubeApiBase, kubeWsParam, kubeHostClusterName, kubeTargetInfo, kubeSameTarget, renderKubeWorkspaces, closeKubeWorkspace, kubeProviderLabel, loadKubeClusters, handleKubeEnvelope, getSelectedKubeMode, updateKubeModeChip, findHostForKubeNode, detectKubeClusters, formatKubeMemory, kubeAge, kubeEmptyHtml, populateKubeHostSelect, updateKubeHostPickerBtn, toggleKubeHostPicker, closeKubeHostPicker, onKubeHostPickerBtnKeydown, onKubeHostPickerKeydown, updateKubePickerHighlight, renderKubeHostPickerList, pickKubeHost, onSelectKubeHost, loadKubeNamespaces, renderKubeRefreshStatus, switchKubeTab, onKubeNamespaceChange, refreshKubeCurrentTab, loadKubeTabData, kubeFetchTab, loadKubeNodes, kubeWorkloadIsProblem, renderKubeWorkloadsTable, loadKubeWorkloads, kubePodIsProblem, onKubePodsFilterChange, renderKubePodsTable, loadKubePods, loadKubeServices, onKubeEventsFilterChange, renderKubeEventsTable, loadKubeEvents, loadKubeGenericResource, openKubeGenericMenu, loadKubeApply, onKubeApplyYamlInput, clearKubeApply, submitKubeDiff, kubeBusy, kubeAction, kubeGetOutput, submitKubeApply, openKubeNodeMenu, openKubeWorkloadMenu, openKubePodMenu, openKubeServiceMenu, openKubeScaleModal, submitKubeScale, kubeDeletePod, kubeDescribe, promptKubeContainer, submitKubeContainerChoice, kubePodExec, stopKubeLogs, openKubeLogs, onKubeLogsParamChange, connectKubeLogsStream, copyKubeLogs, kubeAutoRefreshIntervalSec, stopKubeAutorefresh, restartKubeAutorefresh, openKubeYamlEditor, initKubeYamlEditor, onKubeYamlEditorInput, submitKubeYamlDiff, submitKubeYamlApply, setKubeLogsCount, appendKubeLogText, onKubeLogsFilterInput, openKubeWorkloadLogs, openKubeDrain, renderKubeDrainPreview, confirmKubeDrain, showToastDrainUncordon, setKubeClusterError, openKubeClusterModal, loadKubeClusterFile, loadKubeClusterContexts, onKubeClusterContextChange, submitKubeClusterModal, editKubeCurrentCluster, currentKubeHostClusterId, openKubeHostClusterModal, submitKubeHostClusterModal, deleteKubeCluster, openKubeCliModal, checkKubeCli, installKubeCli, switchKubeCli, revertKubeCliToSystem, openKubeTopology, closeKubeTopology, renderKubeTopology, drawKubeTopologyEdges, openKubePortForward, submitKubePortForward, renderKubeManifestsTab, loadKubeManifestsList, selectKubeManifest, onKmClusterChange, execKubeManifest, loadHelmHistory, deleteKubeManifest, openKubeManifestModal, saveKubeManifest, kmSelectFile, kmAddFile, kmDeleteFile, kmRenameActiveFile, onKmEngineChange, onKmSourceChange, kmSyncGitRepo, kmToggleNewGitBox, kmCloneNewGitRepo };
