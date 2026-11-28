@@ -803,6 +803,13 @@ func (d *DB) migrate() error {
 	_ = d.alterAddColumn("hosts", "ssh_agent_fingerprint", "TEXT NOT NULL DEFAULT ''")
 	// ProxyJump: 0 means direct. A dangling reference fails closed at dial time (see JumpChain).
 	_ = d.alterAddColumn("hosts", "jump_host_id", "INTEGER NOT NULL DEFAULT 0")
+	// Location (Milestone 1.1). Existing Hosts stay on-prem with no account link; cloud_account_id 0 means none.
+	_ = d.alterAddColumn("hosts", "provider", "TEXT NOT NULL DEFAULT 'on-prem'")
+	_ = d.alterAddColumn("hosts", "region", "TEXT NOT NULL DEFAULT ''")
+	_ = d.alterAddColumn("hosts", "cloud_account_id", "INTEGER NOT NULL DEFAULT 0")
+	_ = d.alterAddColumn("hosts", "instance_id", "TEXT NOT NULL DEFAULT ''")
+	_ = d.alterAddColumn("hosts", "environment", "TEXT NOT NULL DEFAULT ''")
+	_, _ = d.Exec(`CREATE INDEX IF NOT EXISTS idx_hosts_provider_instance ON hosts(provider, instance_id)`)
 	_ = d.alterAddColumn("geoip_cache", "region", "TEXT NOT NULL DEFAULT ''")
 	_, _ = d.Exec(`CREATE INDEX IF NOT EXISTS idx_hosts_network ON hosts(network_id)`)
 	_ = d.alterAddColumn("vpn_networks", "identity", "BLOB")

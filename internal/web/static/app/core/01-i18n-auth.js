@@ -455,10 +455,15 @@ function hostStateClass(status) {
 function getFilteredAndSortedHosts() {
   const searchVal = (document.getElementById('hostSearchInput')?.value || '').toLowerCase().trim();
   const groupVal = document.getElementById('groupFilterSelect')?.value || 'all';
+  const providerVal = document.getElementById('providerFilterSelect')?.value || 'all';
   const statusVal = document.getElementById('statusFilterSelect')?.value || 'all';
   const sortVal = document.getElementById('sortSelect')?.value || 'manual';
 
   let list = [...S.allRawHosts];
+
+  if (providerVal && providerVal !== 'all') {
+    list = list.filter(h => (h.provider || 'on-prem') === providerVal);
+  }
 
   if (groupVal && groupVal !== 'all') {
     if (groupVal === '__ungrouped__') {

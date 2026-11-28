@@ -453,9 +453,9 @@ func toolListHosts(s *Server, _ *http.Request, _ map[string]interface{}) (string
 		return "", err
 	}
 	var b strings.Builder // 40% of the indented JSON size, and this list is read in nearly every conversation
-	tsvLine(&b, "id", "name", "address", "status", "os", "uptime", "cpu_load", "ram_used_bytes", "ram_total_bytes", "disk_used_bytes", "disk_total_bytes")
+	tsvLine(&b, "id", "name", "address", "status", "os", "uptime", "cpu_load", "ram_used_bytes", "ram_total_bytes", "disk_used_bytes", "disk_total_bytes", "provider", "region", "environment")
 	for _, h := range hosts {
-		tsvLine(&b, h.ID, h.Name, fmt.Sprintf("%s@%s:%d", h.User, h.Host, h.Port), h.Status, h.OSInfo, h.Uptime, h.CPULoad, h.RAMUsedBytes, h.RAMTotalBytes, h.DiskUsedBytes, h.DiskTotalBytes)
+		tsvLine(&b, h.ID, h.Name, fmt.Sprintf("%s@%s:%d", h.User, h.Host, h.Port), h.Status, h.OSInfo, h.Uptime, h.CPULoad, h.RAMUsedBytes, h.RAMTotalBytes, h.DiskUsedBytes, h.DiskTotalBytes, h.Provider, h.Region, h.Environment)
 	}
 	return b.String(), nil
 }

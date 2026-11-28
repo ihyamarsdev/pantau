@@ -1168,6 +1168,11 @@ func (s *Server) handleHosts(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, map[string]interface{}{"error": err.Error()})
 			return
 		}
+		h.NormalizeLocation()
+		if err := s.validHostLocation(&h); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]interface{}{"error": err.Error()})
+			return
+		}
 		var libKey *store.SSHKey
 		if h.KeyID > 0 {
 			var err error
@@ -1440,6 +1445,11 @@ func (s *Server) handleHostDetailRoute(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if err := validSSHAgentSelection(&h); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]interface{}{"error": err.Error()})
+				return
+			}
+			h.NormalizeLocation()
+			if err := s.validHostLocation(&h); err != nil {
 				writeJSON(w, http.StatusBadRequest, map[string]interface{}{"error": err.Error()})
 				return
 			}

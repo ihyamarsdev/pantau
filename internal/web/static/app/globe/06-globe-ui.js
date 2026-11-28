@@ -34,7 +34,8 @@
     var q = document.getElementById('hostSearchInput');
     var g = document.getElementById('groupFilterSelect');
     var s = document.getElementById('statusFilterSelect');
-    var active = (q && q.value.trim() !== '') || (g && g.value !== 'all') || (s && s.value !== 'all');
+    var p = document.getElementById('providerFilterSelect');
+    var active = (q && q.value.trim() !== '') || (g && g.value !== 'all') || (s && s.value !== 'all') || (p && p.value !== 'all');
     S.hostFilter = active && typeof window.getFilteredAndSortedHosts === 'function'
       ? new Set(window.getFilteredAndSortedHosts().map(function (h) { return h.id; }))
       : null;

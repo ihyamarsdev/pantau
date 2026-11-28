@@ -141,7 +141,8 @@ func TestAgentListHostsRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, _ := callTool(t, srv, "list_hosts", `{}`)
-	lines := strings.Split(strings.TrimSpace(out), "\n")
+	// Trim only the final newline: a trailing empty cell (environment is '' by default) is still a cell of the row.
+	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
 	if len(lines) != 2 {
 		t.Fatalf("want a header and one row, got %q", lines)
 	}

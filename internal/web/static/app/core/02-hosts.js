@@ -307,6 +307,7 @@ function buildHostCard(h, isManualSort) {
           <span class="status-dot ${hostStateClass(h.status)}" title="${h.status || 'unknown'}"></span>
           <span class="host-card-name">${escapeHtml(h.name)}</span>
           ${h.group_name ? `<span class="badge" style="font-size: var(--fs-xs); background: var(--surface-2); color: var(--text-muted); border: 1px solid var(--card-border);">${escapeHtml(h.group_name)}</span>` : ''}
+          ${hostLocationBadgeHtml(h)}
           ${hostNetworkBadgeHtml(h)}
         </div>
         <div class="host-card-sub">${hostIpCopyHtml(h.host)}:${h.port} <span style="opacity: 0.7;">(${escapeHtml(h.user)})</span></div>
@@ -583,7 +584,7 @@ function renderListView(listContainer, isManualSort) {
           <div style="display: flex; flex-direction: column; gap: 2px;">
             <b style="color: var(--text);">${escapeHtml(h.name)}</b>
             <span class="mono text-muted" style="font-size: var(--fs-xs);">${hostIpCopyHtml(h.host)}:${h.port}</span>
-            <span style="display: inline-flex; gap: 4px; align-items: center;">${hostNetworkBadgeHtml(h)}</span>
+            <span style="display: inline-flex; gap: 4px; align-items: center;">${hostLocationBadgeHtml(h)}${hostNetworkBadgeHtml(h)}</span>
           </div>
         </td>
         <td>
@@ -1262,6 +1263,63 @@ function onHostKeySelectChange() {
   }
 }
 
+// Provider names as badges and selects show them. Brand names stay as written in both languages.
+const HOST_PROVIDER_LABELS = { gcp: 'GCP', aws: 'AWS', azure: 'Azure', digitalocean: 'DigitalOcean', hetzner: 'Hetzner' };
+
+function hostProviderLabel(provider) {
+  if (!provider || provider === 'on-prem') return t('provider_on_prem', 'On-Prem');
+  if (provider === 'other') return t('provider_other', 'Other');
+  return HOST_PROVIDER_LABELS[provider] || provider;
+}
+
+// hostLocationBadgeHtml shows "GCP • asia-southeast2", "AWS • ap-southeast-3" or "On-Prem" on a Host card or row.
+function hostLocationBadgeHtml(h) {
+  const text = h.region ? `${hostProviderLabel(h.provider)} • ${h.region}` : hostProviderLabel(h.provider);
+  return `<span class="badge" style="font-size: var(--fs-xs); background: var(--surface-2); color: var(--text-muted); border: 1px solid var(--card-border);">${escapeHtml(text)}</span>`;
+}
+
+// loadHostCloudAccounts keeps the Cloud Account list the host form picks from; it is read again each time the form opens.
+async function loadHostCloudAccounts() {
+  try {
+    const res = await fetch('/api/terraform/cloud-accounts');
+    S.cloudAccounts = res.ok ? ((await res.json()).accounts || []) : [];
+  } catch (err) {
+    console.error('Failed to load cloud accounts:', err);
+    S.cloudAccounts = [];
+  }
+}
+
+// populateHostCloudAccountSelect offers the Cloud Accounts of one provider. The server refuses any other pairing.
+function populateHostCloudAccountSelect(provider, currentId) {
+  const sel = document.getElementById('hostCloudAccount');
+  if (!sel) return;
+  let html = `<option value="0">${escapeHtml(t('host_cloud_none', 'None (not linked)'))}</option>`;
+  let found = !currentId;
+  (S.cloudAccounts || []).forEach(a => {
+    if (a.provider !== provider) return;
+    if (a.id === currentId) found = true;
+    html += `<option value="${a.id}">${escapeHtml(a.name)}</option>`;
+  });
+  if (!found) html += `<option value="${currentId}">#${currentId}</option>`;
+  sel.innerHTML = html;
+  sel.value = String(currentId || 0);
+}
+
+// onHostProviderChange narrows the Cloud Account choice to the newly picked provider.
+function onHostProviderChange() {
+  populateHostCloudAccountSelect(document.getElementById('hostProvider')?.value || 'on-prem', 0);
+}
+
+// setHostLocationFields fills the Cloud / Location section; an empty host gets the on-prem defaults.
+async function setHostLocationFields(h) {
+  document.getElementById('hostProvider').value = h.provider || 'on-prem';
+  document.getElementById('hostRegion').value = h.region || '';
+  document.getElementById('hostInstanceId').value = h.instance_id || '';
+  document.getElementById('hostEnvironment').value = h.environment || '';
+  await loadHostCloudAccounts();
+  populateHostCloudAccountSelect(h.provider || 'on-prem', Number(h.cloud_account_id) || 0);
+}
+
 // populateHostJumpSelect fills the bastion picker from the loaded hosts, leaving out the Host being edited.
 // Loops are refused by the server, which answers with the reason.
 function populateHostJumpSelect(excludeId, currentJump) {
@@ -1331,6 +1389,7 @@ function openAddHostModal() {
   document.getElementById('passGroup').style.display = 'flex';
   document.getElementById('hostAgentFingerprint').dataset.current = '';
   populateHostJumpSelect(0, 0);
+  setHostLocationFields({});
   populateHostKeySelect(0, false);
   openModal('hostModal');
 }
@@ -1356,6 +1415,7 @@ function openEditHostModal(hostId) {
   setLegacySSH(!!h.allow_legacy_ssh);
   document.getElementById('hostAgentFingerprint').dataset.current = h.ssh_agent_fingerprint || '';
   populateHostJumpSelect(h.id, h.jump_host_id || 0);
+  setHostLocationFields(h);
   populateHostNetworkSelect(h.network_id || 0);
   document.getElementById('passGroup').style.display = 'none';
   const testBtn = document.getElementById('btnTestHostInModal');
@@ -1420,6 +1480,12 @@ async function saveHost() {
     ssh_agent: useAgent,
     ssh_agent_fingerprint: useAgent ? (document.getElementById('hostAgentFingerprint')?.value || '') : '',
     jump_host_id: parseInt(document.getElementById('hostJumpHost')?.value, 10) || 0,
+    // The API replaces the whole record, so every location field is sent, even when unchanged.
+    provider: document.getElementById('hostProvider')?.value || 'on-prem',
+    region: (document.getElementById('hostRegion')?.value || '').trim(),
+    environment: (document.getElementById('hostEnvironment')?.value || '').trim(),
+    instance_id: (document.getElementById('hostInstanceId')?.value || '').trim(),
+    cloud_account_id: parseInt(document.getElementById('hostCloudAccount')?.value, 10) || 0,
   };
   if (id && selectedKey === 'custom' && !customKey.trim()) {
     // the API never returns the stored key; blank + keep flag leaves it unchanged

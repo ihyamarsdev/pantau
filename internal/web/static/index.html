@@ -4031,6 +4031,16 @@ body.side-panel-collapsed .side-panel-collapse-btn .icon { transform: rotate(180
         <span id="inspectionPausedBadge" style="display: none; align-items: center; gap: 6px; padding: 4px 10px; border-radius: var(--radius-sm); background: var(--warning-soft); border: 1px solid var(--warning-border); color: var(--warning); font-size: var(--fs-xs); font-weight: 500; cursor: pointer;" onclick="openSettingsModal('general')" title="Background Inspection is paused. Click to open Settings.">
           <svg class="icon icon-sm"><use href="#i-pause"/></svg> <span data-i18n="inspection_paused_badge">Background Inspection Paused</span>
         </span>
+        <select id="providerFilterSelect" onchange="onSearchFilterChange()" style="width: auto;" aria-label="Provider">
+          <option value="all" data-i18n="filter_all_providers">All Providers</option>
+          <option value="on-prem" data-i18n="provider_on_prem">On-Prem</option>
+          <option value="gcp">GCP</option>
+          <option value="aws">AWS</option>
+          <option value="azure">Azure</option>
+          <option value="digitalocean">DigitalOcean</option>
+          <option value="hetzner">Hetzner</option>
+          <option value="other" data-i18n="provider_other">Other</option>
+        </select>
         <select id="groupFilterSelect" onchange="onSearchFilterChange()" style="width: auto;">
           <option value="all" data-i18n="filter_all_groups">All Groups</option>
         </select>
@@ -5379,6 +5389,41 @@ body.side-panel-collapsed .side-panel-collapse-btn .icon { transform: rotate(180
         </div>
         <span class="form-hint" data-i18n="ssh_agent_hint">Signs with a key from your local ssh-agent. No fallback to the Global key: if the agent is down or the key is missing, the connection fails.</span>
       </div>
+      <fieldset class="form-group" style="border: 0; padding: 0; margin: 0 0 12px;">
+        <legend class="form-label" data-i18n="host_cloud_section">Cloud / Location</legend>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+          <div>
+            <label class="form-label" for="hostProvider" data-i18n="host_provider">Provider</label>
+            <select id="hostProvider" onchange="onHostProviderChange()">
+              <option value="on-prem" data-i18n="provider_on_prem">On-Prem</option>
+              <option value="gcp">GCP</option>
+              <option value="aws">AWS</option>
+              <option value="azure">Azure</option>
+              <option value="digitalocean">DigitalOcean</option>
+              <option value="hetzner">Hetzner</option>
+              <option value="other" data-i18n="provider_other">Other</option>
+            </select>
+          </div>
+          <div>
+            <label class="form-label" for="hostEnvironment" data-i18n="host_environment">Environment</label>
+            <input type="text" id="hostEnvironment" list="envSuggestions" maxlength="32" autocomplete="off" placeholder="prod, staging, dev, dr" data-i18n-placeholder="host_env_ph" />
+            <datalist id="envSuggestions"><option value="prod"></option><option value="staging"></option><option value="dev"></option><option value="dr"></option></datalist>
+          </div>
+          <div>
+            <label class="form-label" for="hostRegion" data-i18n="host_region">Region</label>
+            <input type="text" id="hostRegion" maxlength="64" autocomplete="off" placeholder="asia-southeast2, dc-jakarta" data-i18n-placeholder="host_region_ph" />
+          </div>
+          <div>
+            <label class="form-label" for="hostInstanceId" data-i18n="host_instance_id">Instance ID</label>
+            <input type="text" id="hostInstanceId" maxlength="256" autocomplete="off" placeholder="i-0abc123..." data-i18n-placeholder="host_instance_ph" />
+          </div>
+        </div>
+        <div style="margin-top: 8px;">
+          <label class="form-label" for="hostCloudAccount" data-i18n="host_cloud_account">Cloud Account</label>
+          <select id="hostCloudAccount"><option value="0" data-i18n="host_cloud_none">None (not linked)</option></select>
+          <span class="form-hint" data-i18n="host_cloud_hint">Linking a Cloud Account keeps its credentials in one place: rotating them applies to every linked host.</span>
+        </div>
+      </fieldset>
       <div class="form-group">
         <label class="form-label" for="hostJumpHost" data-i18n="host_jump_label">Jump / Bastion Host</label>
         <select id="hostJumpHost">

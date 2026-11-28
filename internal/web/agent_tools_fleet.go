@@ -120,9 +120,9 @@ func toolFleetHosts(s *Server, _ *http.Request, _ map[string]interface{}) (strin
 		return "", err
 	}
 	var b strings.Builder
-	tsvLine(&b, "id", "name", "address", "group", "status", "os", "hardware", "lifecycle", "commission_date", "key_id", "notes", "last_inspected")
+	tsvLine(&b, "id", "name", "address", "group", "status", "os", "hardware", "lifecycle", "commission_date", "key_id", "notes", "last_inspected", "provider", "region", "environment", "cloud_account_id")
 	for _, h := range hosts {
-		tsvLine(&b, h.ID, h.Name, fmt.Sprintf("%s@%s:%d", h.User, h.Host, h.Port), h.GroupName, h.Status, h.OSInfo, h.HardwareModel, h.LifecycleScore, h.CommissionDate, h.KeyID, clipTo(h.Notes, 200), h.LastInspected)
+		tsvLine(&b, h.ID, h.Name, fmt.Sprintf("%s@%s:%d", h.User, h.Host, h.Port), h.GroupName, h.Status, h.OSInfo, h.HardwareModel, h.LifecycleScore, h.CommissionDate, h.KeyID, clipTo(h.Notes, 200), h.LastInspected, h.Provider, h.Region, h.Environment, h.CloudAccountID)
 	}
 	return b.String(), nil
 }
@@ -267,6 +267,9 @@ func (s *Server) fleetHostUpdate(r *http.Request, h *store.Host, args map[string
 		"name": h.Name, "host": h.Host, "port": h.Port, "user": h.User,
 		"notes": h.Notes, "group_name": h.GroupName, "commission_date": h.CommissionDate,
 		"kube_mode": h.KubeMode, "key_id": h.KeyID,
+		// The PUT replaces the whole record, so the location must be carried over or an edit would reset it.
+		"provider": h.Provider, "region": h.Region, "cloud_account_id": h.CloudAccountID,
+		"instance_id": h.InstanceID, "environment": h.Environment,
 	}
 	if v := argStr(args, "new_name"); v != "" {
 		body["name"] = v
