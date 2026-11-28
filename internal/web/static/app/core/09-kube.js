@@ -711,6 +711,7 @@ function loadKubeTabData(tab) {
   else if (tab === 'services') loadKubeServices();
   else if (tab === 'events') loadKubeEvents();
   else if (tab === 'apply') loadKubeApply();
+  else if (tab === 'manifests') renderKubeManifestsTab();
   else if (['ingresses', 'configmaps', 'secrets', 'pvcs', 'pvs', 'jobs', 'cronjobs'].includes(tab)) {
     loadKubeGenericResource(tab);
   }
