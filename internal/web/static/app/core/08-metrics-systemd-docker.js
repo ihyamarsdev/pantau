@@ -1316,6 +1316,8 @@ function switchSideNav(section) {
   if (secAns) secAns.style.display = section === 'ansible' ? 'block' : 'none';
   const secTf = document.getElementById('sectionTerraform');
   if (secTf) secTf.style.display = section === 'terraform' ? 'block' : 'none';
+  const secMig = document.getElementById('sectionMigrations');
+  if (secMig) secMig.style.display = section === 'migrations' ? 'block' : 'none';
   const secRepos = document.getElementById('sectionRepos');
   if (secRepos) secRepos.style.display = section === 'repos' ? 'block' : 'none';
   const secShortcuts = document.getElementById('sectionShortcuts');
@@ -1331,6 +1333,7 @@ function switchSideNav(section) {
   else if (section === 'cloudflare') { loadCfAccounts(); }
   else if (section === 'ansible') { refreshAnsibleSection(); }
   else if (section === 'terraform') { window.refreshTfSection(); }
+  else if (section === 'migrations') { if (window.Migrations) Migrations.refresh(); }
   else if (section === 'repos') { if (window.Repos) Repos.refresh(); }
   else if (section === 'shortcuts') { if (window.Shortcuts) Shortcuts.refresh(); }
   else if (section === 'secrets') { if (window.Vault) Vault.refresh(); }

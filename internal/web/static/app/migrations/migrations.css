@@ -1,0 +1,40 @@
+/* Migrations board (Milestone 2.2). Uses the core design tokens only; no external assets. */
+.mig-layout { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; gap: 16px; padding: 16px; align-items: start; }
+@media (max-width: 760px) { .mig-layout { grid-template-columns: 1fr; padding: 12px 16px; } }
+.mig-side-col h3, .mig-main h3 { font-size: var(--fs-md); margin: 0 0 8px; }
+.mig-wave-list { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.mig-wave-btn { width: 100%; text-align: left; background: var(--surface-2); border: 1px solid var(--card-border); border-radius: var(--radius-sm); padding: 8px 10px; color: var(--text); cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+.mig-wave-btn.active { border-color: var(--accent, var(--primary)); }
+.mig-sub { color: var(--text-muted); font-size: var(--fs-xs); }
+.mig-new { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--card-border); padding-top: 12px; margin-top: 12px; }
+.mig-new h4 { margin: 0; font-size: var(--fs-sm); }
+.mig-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.mig-row > select { flex: 1; min-width: 120px; }
+.mig-item { border: 1px solid var(--card-border); border-radius: var(--radius-md, 8px); background: var(--surface-1, var(--surface-2)); padding: 12px; margin-bottom: 12px; display: flex; flex-direction: column; gap: 10px; }
+.mig-item-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mig-status-pill { font-size: var(--fs-xs); padding: 2px 8px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--card-border); }
+.mig-sides { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; }
+.mig-side { background: var(--surface-2); border-radius: var(--radius-sm); padding: 8px; min-width: 0; overflow-wrap: anywhere; }
+.mig-side-label { font-size: var(--fs-xs); color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; }
+.mig-arrow { color: var(--text-muted); font-size: var(--fs-md); }
+.mig-stepper { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 0; }
+.mig-step { display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--text-muted); }
+.mig-dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--card-border); display: inline-block; }
+.mig-step.done .mig-dot { background: var(--success, #10b981); border-color: var(--success, #10b981); }
+.mig-step.current { color: var(--text); font-weight: 600; }
+.mig-step.current .mig-dot { border-color: var(--accent, var(--primary)); background: var(--accent, var(--primary)); }
+.mig-rolledback { display: inline-block; margin-top: 6px; font-size: var(--fs-xs); color: var(--warning, #b45309); }
+.mig-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.mig-rollback { display: inline-flex; gap: 6px; align-items: center; }
+.mig-rollback input { width: 180px; }
+.mig-notice { font-size: var(--fs-sm); padding: 6px 8px; border-radius: var(--radius-sm); }
+.mig-notice.ok, .mig-notice.info { background: var(--surface-2); }
+.mig-notice.warn { background: var(--warning-soft, #fef3c7); }
+.mig-notice.error { background: var(--danger-soft, #fee2e2); }
+.mig-parity { display: flex; flex-direction: column; gap: 6px; }
+.mig-verdict.parity { color: var(--success, #10b981); }
+.mig-verdict.gaps { color: var(--warning, #b45309); }
+.mig-findings { width: 100%; font-size: var(--fs-xs); border-collapse: collapse; }
+.mig-findings th, .mig-findings td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--card-border); vertical-align: top; overflow-wrap: anywhere; }
+.mig-findings tr.sev-missing td:nth-child(3), .mig-findings tr.sev-underprovisioned td:nth-child(3), .mig-findings tr.sev-drift td:nth-child(3) { color: var(--danger, #b91c1c); font-weight: 600; }
+.mig-findings tr.sev-version_differs td:nth-child(3), .mig-findings tr.sev-unknown td:nth-child(3) { color: var(--warning, #b45309); }

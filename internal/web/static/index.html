@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="/vendor/nord.min.css" />
 <link rel="stylesheet" href="/app/ansible.css" />
 <link rel="stylesheet" href="/app/terraform.css" />
+<link rel="stylesheet" href="/app/migrations/migrations.css" />
 <link rel="stylesheet" href="/app/repos.css" />
 <link rel="stylesheet" href="/app/dockerhub.css" />
 <link rel="stylesheet" href="/app/dockersec.css" />
@@ -3981,6 +3982,10 @@ body.side-panel-collapsed .side-panel-collapse-btn .icon { transform: rotate(180
         <svg class="icon"><use href="#i-terraform"/></svg>
         <span class="side-panel-label" data-i18n="nav_terraform">Terraform</span>
       </button>
+      <button type="button" class="side-panel-item" id="navItemMigrations" onclick="switchSideNav('migrations')" role="tab" aria-selected="false" title="Migrations" data-i18n-title="mig_nav">
+        <svg class="icon"><use href="#i-git-branch"/></svg>
+        <span class="side-panel-label" data-i18n="mig_nav">Migrations</span>
+      </button>
       <button type="button" class="side-panel-item" id="navItemRepos" onclick="switchSideNav('repos')" role="tab" aria-selected="false" title="Repositories" data-i18n-title="nav_repos">
         <svg class="icon"><use href="#i-git-branch"/></svg>
         <span class="side-panel-label" data-i18n="nav_repos">Repositories</span>
@@ -4323,6 +4328,7 @@ body.side-panel-collapsed .side-panel-collapse-btn .icon { transform: rotate(180
       <div id="vaultStatusStrip" class="vault-status-strip"></div>
     </div>
     <div id="sectionTerraform" class="app-section" style="display:none;"></div>
+    <div id="sectionMigrations" class="app-section" style="display:none;"></div>
 
   <!-- Activity Console Drawer -->
   <div id="activityConsoleDrawer" class="activity-console-drawer" style="display: none;">
@@ -7202,6 +7208,7 @@ body.side-panel-collapsed .side-panel-collapse-btn .icon { transform: rotate(180
 <script type="module" src="/app/core/main.js"></script>
 <script type="module" src="/app/security-center.js"></script>
 <script type="module" src="/app/terraform.js"></script>
+<script type="module" src="/app/migrations/migrations.js"></script>
 <script type="module" src="/app/repos.js"></script>
 <script type="module" src="/app/ansible.js"></script>
 <script type="module" src="/app/firewall.js"></script>

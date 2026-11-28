@@ -41,6 +41,8 @@ func (s *Server) handleMigration(w http.ResponseWriter, r *http.Request) {
 		s.handleMigrationItemEvents(w, r, parts[1])
 	case len(parts) == 3 && parts[0] == "items" && parts[2] == "verification":
 		s.handleMigrationVerification(w, r, parts[1])
+	case len(parts) == 3 && parts[0] == "items" && parts[2] == "check-parity":
+		s.handleMigrationCheckParity(w, r, parts[1])
 	default:
 		http.NotFound(w, r)
 	}
@@ -430,7 +432,7 @@ func (s *Server) handleMigrationItemTransition(w http.ResponseWriter, r *http.Re
 	}
 	facts := migration.ItemFacts{
 		HasTarget:       item.TargetHostID > 0 || item.TargetRef != "" || item.TerraformWorkspaceID > 0,
-		HasParity:       item.LastParityJSON != "",
+		HasParity:       parityPassed(item.LastParityJSON), // synced needs a recorded parity check with verdict parity
 		HasVerification: item.LastVerifyJSON != "",
 		HasRollbackPlan: strings.TrimSpace(item.RollbackPlan) != "",
 	}
