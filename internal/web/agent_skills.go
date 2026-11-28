@@ -45,6 +45,11 @@ Use ` + "`list_hosts`" + `, ` + "`get_host_state`" + `, ` + "`list_alerts`" + `,
 - Never call ` + "`kube_get`" + ` once per namespace. For a list across namespaces use namespace "*" with summary_only, or the summary tools above.
 - If the operator is viewing a specific cluster, use that cluster by default. Do not scan SSH hosts (` + "`list_hosts`" + `, ` + "`ssh_batch_inspect`" + `) to find it.
 - **Manifest review before apply** (kubernetes-skill): read the live object first (` + "`kube_get`" + `, ` + "`kube_describe`" + `) and check the workload for: non-root ` + "`securityContext`" + ` with ` + "`allowPrivilegeEscalation: false`" + ` and dropped capabilities; CPU/memory requests and limits; readiness and liveness probes; pinned image tags (never ` + "`:latest`" + `); a PodDisruptionBudget for multi-replica workloads; a NetworkPolicy for exposed namespaces. Report gaps; fix only what the change touches.
+- **GKE -> EKS Migration Playbook**:
+  1. Call ` + "`kube_targets`" + ` to identify the source cluster (` + "`gke`" + `) and target cluster (` + "`eks`" + `).
+  2. Call ` + "`kube_export_workloads`" + ` on the GKE cluster to fetch clean manifests + ` + "`gke_to_eks_findings`" + ` in 1 step.
+  3. Adapt manifests for EKS (` + "`raw`" + `, ` + "`kustomize`" + ` EKS overlay, or ` + "`helm`" + ` values) and save via ` + "`kube_manifest_save`" + ` — always use ` + "`{{ vault.KEY }}`" + ` for secrets.
+  4. Run ` + "`kube_manifest_exec(action=\"dry_run\")`" + ` against the target EKS cluster, summarize changes + manual items (ECR image mirror, IAM Role ARN), then offer ` + "`apply`" + ` via approval gate.
 - **API drift:** never guess ` + "`apiVersion`" + ` or field names. Confirm the kind from an existing object with ` + "`kube_describe`" + ` first, and flag deprecated APIs.
 - **Selector alignment:** Service selectors, Deployment labels and container ports must match. Check this before ` + "`kube_diff`" + `.
 - **Rollback:** pantau has no ` + "`rollout undo`" + `. Keep the previous manifest from ` + "`kube_get`" + ` output and re-apply it through ` + "`kube_diff`" + ` and ` + "`kube_apply`" + `. ` + "`kube_action`" + ` ` + "`restart`" + ` only restarts pods; it does not roll back config.`,

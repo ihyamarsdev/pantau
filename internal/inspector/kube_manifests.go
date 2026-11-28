@@ -47,6 +47,16 @@ func ResolveHelmBinary() (string, error) {
 	return exec.LookPath("helm")
 }
 
+// ResolveKubectlBinaryForAgent exposes resolveKubectlBinary for internal/web agent tools.
+func ResolveKubectlBinaryForAgent() (string, error) {
+	return resolveKubectlBinary()
+}
+
+// WriteTempKubeconfigForAgent exposes writeTempKubeconfig for internal/web agent tools.
+func WriteTempKubeconfigForAgent(raw string) (string, func(), error) {
+	return writeTempKubeconfig(raw)
+}
+
 // DetectKubectl probes the available kubectl binary and its version.
 func DetectKubectl() KubectlStatus {
 	return detectKubectl()

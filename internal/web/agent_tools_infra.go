@@ -77,6 +77,14 @@ var infraTools = []agentTool{
 		InputSchema: schema([]string{"op", "kind", "name"}, map[string]interface{}{"cluster": pCluster, "target_id": pTarget, "op": map[string]interface{}{"type": "string", "enum": []string{"scale", "restart", "delete", "cordon", "uncordon", "drain"}}, "kind": str, "namespace": pNS, "name": str, "replicas": map[string]interface{}{"type": "integer"}}), run: toolKubeAction},
 	{Name: "kube_apply", Description: "kubectl apply a YAML manifest. Always waits for explicit operator approval, every time. Run kube_diff first. Refused when the target is read-only.", gate: gateInfra,
 		InputSchema: schema([]string{"yaml"}, map[string]interface{}{"cluster": pCluster, "target_id": pTarget, "yaml": str}), run: toolKubeApply},
+	{Name: "kube_export_workloads", Description: "Export clean Kubernetes workloads from a namespace (stripping cluster runtime metadata, replacing Secret data with {{ vault.SECRET_<NAME>_<KEY> }}, and detecting GKE-to-EKS migration findings).",
+		InputSchema: schema([]string{"namespace"}, map[string]interface{}{"cluster": pCluster, "target_id": pTarget, "namespace": str, "kinds": str, "names": str}), run: toolKubeExportWorkloads},
+	{Name: "kube_manifests", Description: "List or get saved Kubernetes manifests (raw YAML, Kustomize, Helm) and kubectl/helm CLI status.",
+		InputSchema: schema(nil, map[string]interface{}{"id": map[string]interface{}{"type": "integer"}}), run: toolKubeManifests},
+	{Name: "kube_manifest_save", Description: "Create or update a saved Kubernetes manifest (raw, kustomize, or helm) in one batch call. Always use {{ vault.KEY }} for secrets.", gate: gateInfra,
+		InputSchema: schema([]string{"name", "engine"}, map[string]interface{}{"name": str, "description": str, "engine": str, "source_type": str, "files": map[string]interface{}{"type": "object"}, "helm_chart": str, "helm_repo_url": str, "helm_version": str, "helm_release_name": str, "default_namespace": str}), run: toolKubeManifestSave},
+	{Name: "kube_manifest_exec", Description: "Execute render, dry_run, apply, or rollback on a saved Kubernetes manifest. render/dry_run are read-only; apply/rollback require approval and are forbidden on read-only clusters.", gate: gateInfra,
+		InputSchema: schema([]string{"manifest_id", "action"}, map[string]interface{}{"manifest_id": map[string]interface{}{"type": "integer"}, "cluster": pCluster, "target_id": pTarget, "namespace": str, "action": str, "revision": map[string]interface{}{"type": "integer"}}), run: toolKubeManifestExec},
 
 	// ---- Ansible
 	{Name: "ansible_playbooks", Description: "List Ansible playbooks, or with playbook_id show one (inline source, extra vars, survey).",
