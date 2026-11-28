@@ -2,7 +2,11 @@ package web
 
 import (
 	"bytes"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -344,5 +348,93 @@ func TestMatchCloudVMs(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// gcpVMMock serves a GCP token endpoint and one aggregated VM list: a RUNNING VM in asia-southeast2-a with a public IP.
+func gcpVMMock(t *testing.T) *httptest.Server {
+	t.Helper()
+	const list = `{"items":{"zones/asia-southeast2-a":{"instances":[{"id":"777","name":"gce-jkt","zone":"https://x/projects/p1/zones/asia-southeast2-a","machineType":"https://x/machineTypes/e2-medium","status":"RUNNING","networkInterfaces":[{"networkIP":"10.148.0.7","accessConfigs":[{"natIP":"34.101.9.9"}]}]}]}}}`
+	mux := http.NewServeMux()
+	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
+		if r.ParseForm() != nil || r.Form.Get("assertion") == "" {
+			http.Error(w, `{"error":"invalid_grant"}`, http.StatusBadRequest)
+			return
+		}
+		_, _ = io.WriteString(w, `{"access_token":"tok-web"}`)
+	})
+	mux.HandleFunc("/compute/v1/projects/p1/aggregated/instances", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer tok-web" {
+			http.Error(w, `{"error":{"status":"UNAUTHENTICATED"}}`, http.StatusUnauthorized)
+			return
+		}
+		_, _ = io.WriteString(w, list)
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// The GCP path end to end through the handlers: list, dry-run import, then a real import that keeps the location.
+func TestCloudDiscoverGCPThroughHandlers(t *testing.T) {
+	t.Parallel()
+	srv, db, cleanup := setupTestServer(t)
+	defer cleanup()
+
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	creds, _ := json.Marshal(map[string]string{"client_email": "pantau@p1.iam.gserviceaccount.com",
+		"private_key": string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))})
+	acct, err := db.CreateTFCloudAccount(&store.TFCloudAccount{Name: "gcp-prod", Provider: "gcp",
+		Fields: map[string]string{"project_id": "p1", "credentials_json": string(creds), "region": "asia-southeast2"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mock := gcpVMMock(t)
+	c := cloudinv.DefaultClient(nil)
+	c.GCPCompute = mock.URL + "/compute/v1/projects/%s/aggregated/instances"
+	c.GCPToken = mock.URL + "/token"
+	srv.cloudVMClient = &c
+	srv.cloudVMs = cloudVMCache{}
+
+	rec := httptest.NewRecorder()
+	srv.handleCloudAccountDiscovery(rec, httptest.NewRequest(http.MethodGet, "/api/cloud-accounts/"+itoa(acct)+"/discover-hosts?refresh=true", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("discover: %d %s", rec.Code, rec.Body.String())
+	}
+	vm := findVM(t, decodeCloudResp(t, rec), "777")
+	if vm["status"] != "unregistered" || vm["region"] != "asia-southeast2" || vm["zone"] != "asia-southeast2-a" {
+		t.Fatalf("gcp vm = %v", vm)
+	}
+
+	post := func(body string) map[string]interface{} {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		srv.handleCloudAccountDiscovery(rec, httptest.NewRequest(http.MethodPost, "/api/cloud-accounts/"+itoa(acct)+"/import-hosts", bytes.NewBufferString(body)))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("import: %d %s", rec.Code, rec.Body.String())
+		}
+		return decodeCloudResp(t, rec)
+	}
+	if m := post(`{"instance_ids":["777"],"dry_run":true}`); m["results"].([]interface{})[0].(map[string]interface{})["status"] != "would_import" {
+		t.Fatalf("dry run = %v", m)
+	}
+	post(`{"instance_ids":["777"],"address":"public","environment":"prod"}`)
+	hosts, _ := db.ListHosts()
+	var got *store.Host
+	for i := range hosts {
+		if hosts[i].InstanceID == "777" {
+			got = &hosts[i]
+		}
+	}
+	if got == nil || got.Provider != "gcp" || got.Region != "asia-southeast2" || got.CloudAccountID != acct ||
+		got.Host != "34.101.9.9" || got.Environment != "prod" {
+		t.Fatalf("saved gcp host = %+v", got)
 	}
 }
