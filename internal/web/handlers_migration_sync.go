@@ -29,6 +29,7 @@ type migrationSeams struct {
 	GCSBase     string
 	S3Endpoint  string
 	GCPTokenURL string
+	CFBase      string // Cloudflare API base for tests; empty uses the public API
 	HTTP        *http.Client
 }
 

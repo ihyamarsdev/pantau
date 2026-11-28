@@ -53,6 +53,17 @@ test('a migration wave moves a GCP→AWS item through parity, a dry run, advance
   await browser.locator(cardSel + ' button:has-text("Advance State")').click();
   await expect(browser.locator(cardSel + ' .mig-status-pill')).toHaveText('Provisioned');
 
+  // The DNS cutover preview is a dry run: with no Cloudflare account chosen it reports why the cutover is blocked,
+  // and it changes nothing. The live cutover needs a real zone, so the suite only checks the preview.
+  const preview = (await browser.evaluate(async (itemId: number) => {
+    const res = await fetch('/api/migration/items/' + itemId + '/cutover-dns', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dry_run: true }),
+    });
+    return res.json();
+  }, ids.itemId)) as { plan: { allowed: boolean; blockers: string[] } };
+  expect(preview.plan.allowed).toBe(false);
+  expect(preview.plan.blockers.length).toBeGreaterThan(0);
+
   // A rollback needs a reason; with one, the item is rolled back and the board says so.
   await browser.locator(cardSel + ' button:has-text("Rollback")').click();
   await expect(browser.locator(cardSel + ' .mig-notice')).toContainText('reason');

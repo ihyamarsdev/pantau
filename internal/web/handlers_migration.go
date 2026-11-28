@@ -45,6 +45,10 @@ func (s *Server) handleMigration(w http.ResponseWriter, r *http.Request) {
 		s.handleMigrationCheckParity(w, r, parts[1])
 	case len(parts) == 3 && parts[0] == "items" && parts[2] == "sync-data":
 		s.handleMigrationSyncData(w, r, parts[1])
+	case len(parts) == 3 && parts[0] == "items" && parts[2] == "cutover-dns":
+		s.handleMigrationDNSCutover(w, r, parts[1])
+	case len(parts) == 3 && parts[0] == "items" && parts[2] == "rollback":
+		s.handleMigrationRollback(w, r, parts[1])
 	default:
 		http.NotFound(w, r)
 	}
