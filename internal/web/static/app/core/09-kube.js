@@ -806,6 +806,7 @@ async function selectKubeManifest(id) {
       <button class="btn btn-sm" id="btnKmRender" onclick="execKubeManifest(${m.id}, 'render')">${escapeHtml(t('kube_manifest_render', '1. Render Preview'))}</button>
       <button class="btn btn-sm" id="btnKmDryRun" onclick="execKubeManifest(${m.id}, 'dry-run')">${escapeHtml(t('kube_manifest_dry_run', '2. Dry-Run / Diff'))}</button>
       <button class="btn btn-primary btn-sm" id="btnKmApply" onclick="execKubeManifest(${m.id}, 'apply')">${escapeHtml(t('kube_manifest_apply', '3. Apply'))}</button>
+      ${m.source_type === 'git' && m.git_repo_id ? `<button class="btn btn-sm" id="btnKmGitSync" onclick="kmSyncGitRepo(${m.git_repo_id}, 'kmExecOutput')">Git Sync</button>` : ''}
       ${m.engine === 'helm' ? `<button class="btn btn-sm" id="btnKmHistory" onclick="loadHelmHistory(${m.id})">${escapeHtml(t('kube_manifest_history', 'History / Rollback'))}</button>` : ''}
     </div>
     <pre id="kmExecOutput" style="max-height:360px;overflow:auto;background:var(--bg-secondary);padding:10px;border-radius:6px;font-size:12px;margin:0;"></pre>
@@ -875,30 +876,186 @@ async function deleteKubeManifest(id) {
   await loadKubeManifestsList();
 }
 
-function openKubeManifestModal(id) {
+let _kmDraftFiles = {};
+let _kmActiveFile = '';
+
+function kmFlushActiveFile() {
+  if (!_kmActiveFile) return;
+  const val = _kubeManifestCM ? _kubeManifestCM.getValue() : (document.getElementById('kmFileContent')?.value || '');
+  _kmDraftFiles[_kmActiveFile] = val;
+}
+
+function kmRenderFileTabs() {
+  const tabsEl = document.getElementById('kmFileTabs');
+  if (!tabsEl) return;
+  const keys = Object.keys(_kmDraftFiles);
+  if (!keys.length) {
+    _kmDraftFiles = { 'manifest.yaml': '' };
+  }
+  if (!_kmActiveFile || !(_kmActiveFile in _kmDraftFiles)) {
+    _kmActiveFile = Object.keys(_kmDraftFiles)[0];
+  }
+  tabsEl.innerHTML = Object.keys(_kmDraftFiles).map(k => {
+    const active = k === _kmActiveFile;
+    return `<div style="display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border-radius:6px;cursor:pointer;font-size:12px;border:1px solid ${active ? 'var(--accent)' : 'var(--card-border)'};background:${active ? 'var(--bg-secondary)' : 'transparent'};" onclick="kmSelectFile('${escapeHtml(k).replace(/'/g, "\\'")}')">
+      <span>${escapeHtml(k)}</span>
+      ${Object.keys(_kmDraftFiles).length > 1 ? `<span style="opacity:0.65;margin-left:4px;" onclick="event.stopPropagation();kmDeleteFile('${escapeHtml(k).replace(/'/g, "\\'")}')">&times;</span>` : ''}
+    </div>`;
+  }).join('');
+  const keyInput = document.getElementById('kmFileKey');
+  if (keyInput) keyInput.value = _kmActiveFile;
+  const content = _kmDraftFiles[_kmActiveFile] || '';
+  if (_kubeManifestCM) {
+    _kubeManifestCM.setValue(content);
+  } else {
+    const ta = document.getElementById('kmFileContent');
+    if (ta) ta.value = content;
+  }
+}
+
+function kmSelectFile(name) {
+  kmFlushActiveFile();
+  _kmActiveFile = name;
+  kmRenderFileTabs();
+}
+
+function kmAddFile() {
+  kmFlushActiveFile();
+  const next = prompt('New file path (e.g. base/deployment.yaml, overlays/eks/kustomization.yaml, values.yaml):');
+  if (!next || !next.trim()) return;
+  const clean = next.trim();
+  if (!(clean in _kmDraftFiles)) {
+    _kmDraftFiles[clean] = '';
+  }
+  _kmActiveFile = clean;
+  kmRenderFileTabs();
+}
+
+function kmDeleteFile(name) {
+  const keys = Object.keys(_kmDraftFiles);
+  if (keys.length <= 1) return;
+  delete _kmDraftFiles[name];
+  if (_kmActiveFile === name) {
+    _kmActiveFile = Object.keys(_kmDraftFiles)[0];
+  }
+  kmRenderFileTabs();
+}
+
+function kmRenameActiveFile(newName) {
+  const trimmed = (newName || '').trim();
+  if (!trimmed || trimmed === _kmActiveFile) return;
+  kmFlushActiveFile();
+  const val = _kmDraftFiles[_kmActiveFile] || '';
+  delete _kmDraftFiles[_kmActiveFile];
+  _kmDraftFiles[trimmed] = val;
+  _kmActiveFile = trimmed;
+  kmRenderFileTabs();
+}
+
+function onKmEngineChange() {
+  const eng = document.getElementById('kmEngine')?.value || 'raw';
+  const helmFields = document.getElementById('kmHelmFields');
+  if (helmFields) helmFields.style.display = eng === 'helm' ? 'grid' : 'none';
+}
+
+function onKmSourceChange() {
+  const src = document.getElementById('kmSourceType')?.value || 'inline';
+  const inlineWrap = document.getElementById('kmInlineWrap');
+  const gitWrap = document.getElementById('kmGitWrap');
+  if (inlineWrap) inlineWrap.style.display = src === 'inline' ? 'block' : 'none';
+  if (gitWrap) gitWrap.style.display = src === 'git' ? 'block' : 'none';
+  if (src === 'inline' && _kubeManifestCM) {
+    setTimeout(() => _kubeManifestCM.refresh(), 20);
+  }
+}
+
+async function kmSyncGitRepo(repoId, statusElId) {
+  const id = parseInt(repoId || document.getElementById('kmGitRepoId')?.value || '0', 10);
+  if (!id) return;
+  const el = statusElId ? document.getElementById(statusElId) : document.getElementById('kmGitSyncStatus');
+  if (el) el.textContent = 'Syncing repository...';
+  try {
+    const res = await fetch(`/api/repos/${id}/sync`, { method: 'POST' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (el) el.textContent = 'Sync failed: ' + (data.error || res.statusText);
+      return;
+    }
+    if (el) el.textContent = 'Synced successfully' + (data.branch ? ` (${data.branch})` : '');
+  } catch (e) {
+    if (el) el.textContent = 'Sync failed: ' + String(e);
+  }
+}
+
+async function openKubeManifestModal(id) {
   const existing = id ? _kubeManifestsCache.find(x => x.id === id) : null;
+  let repos = [];
+  try {
+    const rr = await fetch('/api/repos');
+    const rdata = await rr.json();
+    repos = Array.isArray(rdata) ? rdata : (Array.isArray(rdata?.repos) ? rdata.repos : []);
+  } catch (_) {}
+
   const overlay = document.createElement('div');
   overlay.className = 'modal-overlay';
   overlay.id = 'kubeManifestModal';
-  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.55);display:flex;align-items:center;justify-content:center;z-index:1200;';
-  const files = existing?.files || { 'manifest.yaml': '' };
-  const firstKey = Object.keys(files)[0] || 'manifest.yaml';
-  overlay.innerHTML = `<div class="card" style="width:min(760px,95vw);max-height:90vh;overflow:auto;padding:18px;">
+  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center;z-index:1200;';
+
+  _kmDraftFiles = existing?.files && Object.keys(existing.files).length
+    ? { ...existing.files }
+    : { 'manifest.yaml': '' };
+  _kmActiveFile = Object.keys(_kmDraftFiles)[0];
+
+  const repoOpts = repos.map(r =>
+    `<option value="${r.id}" ${existing?.git_repo_id === r.id ? 'selected' : ''}>${escapeHtml(r.name)} (${escapeHtml(r.branch || 'default')})</option>`
+  ).join('');
+
+  const srcType = existing?.source_type || 'inline';
+  const eng = existing?.engine || 'raw';
+
+  overlay.innerHTML = `<div class="card" style="width:min(860px,95vw);max-height:92vh;overflow:auto;padding:18px;">
     <h3 style="margin-top:0;">${existing ? 'Edit Manifest' : escapeHtml(t('kube_manifests_new', 'New Manifest'))}</h3>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px;">
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:10px;">
       <input id="kmName" class="form-input" placeholder="Name" value="${escapeHtml(existing?.name || '')}" />
-      <select id="kmEngine" class="form-input">
-        <option value="raw" ${existing?.engine === 'raw' ? 'selected' : ''}>Original YAML</option>
-        <option value="kustomize" ${existing?.engine === 'kustomize' ? 'selected' : ''}>Kustomize</option>
-        <option value="helm" ${existing?.engine === 'helm' ? 'selected' : ''}>Helm</option>
+      <select id="kmEngine" class="form-input" onchange="onKmEngineChange()">
+        <option value="raw" ${eng === 'raw' ? 'selected' : ''}>Original YAML</option>
+        <option value="kustomize" ${eng === 'kustomize' ? 'selected' : ''}>Kustomize</option>
+        <option value="helm" ${eng === 'helm' ? 'selected' : ''}>Helm</option>
       </select>
-      <input id="kmRelease" class="form-input" placeholder="Helm Release Name (if Helm)" value="${escapeHtml(existing?.helm_release_name || '')}" />
-      <input id="kmChart" class="form-input" placeholder="Helm Chart / oci:// (if Helm)" value="${escapeHtml(existing?.helm_chart || '')}" />
-      <input id="kmRepoUrl" class="form-input" placeholder="Helm Repo URL (optional)" value="${escapeHtml(existing?.helm_repo_url || '')}" />
+      <select id="kmSourceType" class="form-input" onchange="onKmSourceChange()">
+        <option value="inline" ${srcType === 'inline' ? 'selected' : ''}>Inline (Multi-File)</option>
+        <option value="git" ${srcType === 'git' ? 'selected' : ''}>Git Repository</option>
+      </select>
+    </div>
+    <div style="display:grid;grid-template-columns:2fr 1fr;gap:10px;margin-bottom:10px;">
+      <input id="kmDesc" class="form-input" placeholder="Description (optional)" value="${escapeHtml(existing?.description || '')}" />
       <input id="kmNamespace" class="form-input" placeholder="Default Namespace" value="${escapeHtml(existing?.default_namespace || 'default')}" />
     </div>
-    <input id="kmFileKey" class="form-input" style="margin-bottom:8px;" placeholder="Filename (e.g. manifest.yaml, kustomization.yaml, values.yaml)" value="${escapeHtml(firstKey)}" />
-    <textarea id="kmFileContent" class="form-input" style="width:100%;height:220px;font-family:monospace;">${escapeHtml(files[firstKey] || '')}</textarea>
+    <div id="kmHelmFields" style="display:${eng === 'helm' ? 'grid' : 'none'};grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px;padding:10px;border:1px solid var(--card-border);border-radius:6px;">
+      <input id="kmRelease" class="form-input" placeholder="Helm Release Name" value="${escapeHtml(existing?.helm_release_name || '')}" />
+      <input id="kmChart" class="form-input" placeholder="Helm Chart / oci://..." value="${escapeHtml(existing?.helm_chart || '')}" />
+      <input id="kmRepoUrl" class="form-input" placeholder="Helm Repo URL (optional)" value="${escapeHtml(existing?.helm_repo_url || '')}" />
+      <input id="kmHelmVersion" class="form-input" placeholder="Chart Version (optional)" value="${escapeHtml(existing?.helm_version || '')}" />
+    </div>
+    <div id="kmGitWrap" style="display:${srcType === 'git' ? 'block' : 'none'};margin-bottom:10px;padding:10px;border:1px solid var(--card-border);border-radius:6px;">
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap;">
+        <select id="kmGitRepoId" class="form-input" style="flex:1;min-width:220px;">
+          <option value="0">-- Select Cloned Repository --</option>
+          ${repoOpts}
+        </select>
+        <button type="button" class="btn btn-sm" onclick="kmSyncGitRepo()">Git Sync</button>
+      </div>
+      <input id="kmGitPath" class="form-input" placeholder="Subfolder / Path in repo (e.g. k8s/overlays/eks or charts/app)" value="${escapeHtml(existing?.git_path || '')}" />
+      <div id="kmGitSyncStatus" style="font-size:12px;color:var(--text-muted);margin-top:6px;"></div>
+    </div>
+    <div id="kmInlineWrap" style="display:${srcType === 'inline' ? 'block' : 'none'};">
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+        <div id="kmFileTabs" style="display:flex;gap:6px;flex-wrap:wrap;flex:1;"></div>
+        <button type="button" class="btn btn-sm" onclick="kmAddFile()">+ Add File</button>
+      </div>
+      <input id="kmFileKey" class="form-input" style="margin-bottom:8px;" placeholder="File path (e.g. kustomization.yaml, base/deploy.yaml, values.yaml)" value="${escapeHtml(_kmActiveFile)}" onchange="kmRenameActiveFile(this.value)" />
+      <textarea id="kmFileContent" class="form-input" style="width:100%;height:260px;font-family:monospace;"></textarea>
+    </div>
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
       <button class="btn" onclick="document.getElementById('kubeManifestModal')?.remove()">Cancel</button>
       <button class="btn btn-primary" id="btnSaveKubeManifest" onclick="saveKubeManifest(${existing ? existing.id : 0})">Save</button>
@@ -908,25 +1065,30 @@ function openKubeManifestModal(id) {
   if (window.CodeMirror && typeof window.CodeMirror.fromTextArea === 'function') {
     _kubeManifestCM = window.CodeMirror.fromTextArea(document.getElementById('kmFileContent'), {
       mode: 'yaml',
+      theme: 'vscode-dark',
       lineNumbers: true,
     });
   } else {
     _kubeManifestCM = null;
   }
+  kmRenderFileTabs();
 }
 
 async function saveKubeManifest(id) {
-  const content = _kubeManifestCM ? _kubeManifestCM.getValue() : (document.getElementById('kmFileContent')?.value || '');
-  const key = document.getElementById('kmFileKey')?.value || 'manifest.yaml';
+  kmFlushActiveFile();
   const payload = {
     name: document.getElementById('kmName')?.value || '',
+    description: document.getElementById('kmDesc')?.value || '',
     engine: document.getElementById('kmEngine')?.value || 'raw',
-    source_type: 'inline',
+    source_type: document.getElementById('kmSourceType')?.value || 'inline',
+    git_repo_id: parseInt(document.getElementById('kmGitRepoId')?.value || '0', 10),
+    git_path: document.getElementById('kmGitPath')?.value || '',
     helm_release_name: document.getElementById('kmRelease')?.value || '',
     helm_chart: document.getElementById('kmChart')?.value || '',
     helm_repo_url: document.getElementById('kmRepoUrl')?.value || '',
+    helm_version: document.getElementById('kmHelmVersion')?.value || '',
     default_namespace: document.getElementById('kmNamespace')?.value || 'default',
-    files: { [key]: content },
+    files: _kmDraftFiles,
   };
   const url = id ? `/api/k8s/manifests/${id}` : '/api/k8s/manifests';
   const method = id ? 'PUT' : 'POST';
@@ -938,6 +1100,9 @@ async function saveKubeManifest(id) {
   if (res.ok) {
     document.getElementById('kubeManifestModal')?.remove();
     await loadKubeManifestsList();
+  } else {
+    const errData = await res.json().catch(() => ({}));
+    alert(errData.error || 'Failed to save manifest');
   }
 }
 
@@ -2979,4 +3144,4 @@ function drawKubeTopologyEdges(edges) {
   });
 }
 
-export { saveKubeWorkspaces, kubeApiBase, kubeWsParam, kubeHostClusterName, kubeTargetInfo, kubeSameTarget, renderKubeWorkspaces, closeKubeWorkspace, kubeProviderLabel, loadKubeClusters, handleKubeEnvelope, getSelectedKubeMode, updateKubeModeChip, findHostForKubeNode, detectKubeClusters, formatKubeMemory, kubeAge, kubeEmptyHtml, populateKubeHostSelect, updateKubeHostPickerBtn, toggleKubeHostPicker, closeKubeHostPicker, onKubeHostPickerBtnKeydown, onKubeHostPickerKeydown, updateKubePickerHighlight, renderKubeHostPickerList, pickKubeHost, onSelectKubeHost, loadKubeNamespaces, renderKubeRefreshStatus, switchKubeTab, onKubeNamespaceChange, refreshKubeCurrentTab, loadKubeTabData, kubeFetchTab, loadKubeNodes, kubeWorkloadIsProblem, renderKubeWorkloadsTable, loadKubeWorkloads, kubePodIsProblem, onKubePodsFilterChange, renderKubePodsTable, loadKubePods, loadKubeServices, onKubeEventsFilterChange, renderKubeEventsTable, loadKubeEvents, loadKubeGenericResource, openKubeGenericMenu, loadKubeApply, onKubeApplyYamlInput, clearKubeApply, submitKubeDiff, kubeBusy, kubeAction, kubeGetOutput, submitKubeApply, openKubeNodeMenu, openKubeWorkloadMenu, openKubePodMenu, openKubeServiceMenu, openKubeScaleModal, submitKubeScale, kubeDeletePod, kubeDescribe, promptKubeContainer, submitKubeContainerChoice, kubePodExec, stopKubeLogs, openKubeLogs, onKubeLogsParamChange, connectKubeLogsStream, copyKubeLogs, kubeAutoRefreshIntervalSec, stopKubeAutorefresh, restartKubeAutorefresh, openKubeYamlEditor, initKubeYamlEditor, onKubeYamlEditorInput, submitKubeYamlDiff, submitKubeYamlApply, setKubeLogsCount, appendKubeLogText, onKubeLogsFilterInput, openKubeWorkloadLogs, openKubeDrain, renderKubeDrainPreview, confirmKubeDrain, showToastDrainUncordon, setKubeClusterError, openKubeClusterModal, loadKubeClusterFile, loadKubeClusterContexts, onKubeClusterContextChange, submitKubeClusterModal, editKubeCurrentCluster, currentKubeHostClusterId, openKubeHostClusterModal, submitKubeHostClusterModal, deleteKubeCluster, openKubeCliModal, checkKubeCli, installKubeCli, switchKubeCli, revertKubeCliToSystem, openKubeTopology, closeKubeTopology, renderKubeTopology, drawKubeTopologyEdges, openKubePortForward, submitKubePortForward, renderKubeManifestsTab, loadKubeManifestsList, selectKubeManifest, onKmClusterChange, execKubeManifest, loadHelmHistory, deleteKubeManifest, openKubeManifestModal, saveKubeManifest };
+export { saveKubeWorkspaces, kubeApiBase, kubeWsParam, kubeHostClusterName, kubeTargetInfo, kubeSameTarget, renderKubeWorkspaces, closeKubeWorkspace, kubeProviderLabel, loadKubeClusters, handleKubeEnvelope, getSelectedKubeMode, updateKubeModeChip, findHostForKubeNode, detectKubeClusters, formatKubeMemory, kubeAge, kubeEmptyHtml, populateKubeHostSelect, updateKubeHostPickerBtn, toggleKubeHostPicker, closeKubeHostPicker, onKubeHostPickerBtnKeydown, onKubeHostPickerKeydown, updateKubePickerHighlight, renderKubeHostPickerList, pickKubeHost, onSelectKubeHost, loadKubeNamespaces, renderKubeRefreshStatus, switchKubeTab, onKubeNamespaceChange, refreshKubeCurrentTab, loadKubeTabData, kubeFetchTab, loadKubeNodes, kubeWorkloadIsProblem, renderKubeWorkloadsTable, loadKubeWorkloads, kubePodIsProblem, onKubePodsFilterChange, renderKubePodsTable, loadKubePods, loadKubeServices, onKubeEventsFilterChange, renderKubeEventsTable, loadKubeEvents, loadKubeGenericResource, openKubeGenericMenu, loadKubeApply, onKubeApplyYamlInput, clearKubeApply, submitKubeDiff, kubeBusy, kubeAction, kubeGetOutput, submitKubeApply, openKubeNodeMenu, openKubeWorkloadMenu, openKubePodMenu, openKubeServiceMenu, openKubeScaleModal, submitKubeScale, kubeDeletePod, kubeDescribe, promptKubeContainer, submitKubeContainerChoice, kubePodExec, stopKubeLogs, openKubeLogs, onKubeLogsParamChange, connectKubeLogsStream, copyKubeLogs, kubeAutoRefreshIntervalSec, stopKubeAutorefresh, restartKubeAutorefresh, openKubeYamlEditor, initKubeYamlEditor, onKubeYamlEditorInput, submitKubeYamlDiff, submitKubeYamlApply, setKubeLogsCount, appendKubeLogText, onKubeLogsFilterInput, openKubeWorkloadLogs, openKubeDrain, renderKubeDrainPreview, confirmKubeDrain, showToastDrainUncordon, setKubeClusterError, openKubeClusterModal, loadKubeClusterFile, loadKubeClusterContexts, onKubeClusterContextChange, submitKubeClusterModal, editKubeCurrentCluster, currentKubeHostClusterId, openKubeHostClusterModal, submitKubeHostClusterModal, deleteKubeCluster, openKubeCliModal, checkKubeCli, installKubeCli, switchKubeCli, revertKubeCliToSystem, openKubeTopology, closeKubeTopology, renderKubeTopology, drawKubeTopologyEdges, openKubePortForward, submitKubePortForward, renderKubeManifestsTab, loadKubeManifestsList, selectKubeManifest, onKmClusterChange, execKubeManifest, loadHelmHistory, deleteKubeManifest, openKubeManifestModal, saveKubeManifest, kmSelectFile, kmAddFile, kmDeleteFile, kmRenameActiveFile, onKmEngineChange, onKmSourceChange, kmSyncGitRepo };
