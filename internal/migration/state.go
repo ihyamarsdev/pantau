@@ -118,6 +118,12 @@ func MissingForWave(to string, itemStatuses []string) []string {
 	return []string{fmt.Sprintf("%d item(s) not yet at %s or beyond", behind, to)}
 }
 
+// IsForward reports whether to is the stage directly after from in the normal progression.
+func IsForward(from, to string) bool {
+	fi, ti := index(from), index(to)
+	return fi >= 0 && ti == fi+1
+}
+
 // ValidateReason enforces the written reason for moves that require one.
 func ValidateReason(reason string) error {
 	r := strings.TrimSpace(reason)

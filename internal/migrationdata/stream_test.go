@@ -18,6 +18,7 @@ type fakeHost struct {
 	pipeFail error  // returned after pipeOut is written
 	received bytes.Buffer
 	cmds     []string
+	written  []string // stdin content of credential writes ("umask 077; cat > ..."), kept apart from data
 }
 
 func (f *fakeHost) Exec(cmd string) (string, string, int, error) {
@@ -44,7 +45,11 @@ func (f *fakeHost) PipeCommand(cmd string, in io.Reader, out io.Writer) error {
 	if in != nil {
 		b, err := io.ReadAll(in)
 		f.mu.Lock()
-		f.received.Write(b)
+		if strings.HasPrefix(cmd, "umask 077; cat >") {
+			f.written = append(f.written, string(b))
+		} else {
+			f.received.Write(b)
+		}
 		f.mu.Unlock()
 		return err
 	}

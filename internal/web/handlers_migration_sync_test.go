@@ -30,6 +30,7 @@ type syncHost struct {
 	respond func(cmd string) (string, int)
 	pipeOut string
 	cmds    []string
+	creds   []string // credential file contents written through stdin
 	got     bytes.Buffer
 }
 
@@ -55,8 +56,13 @@ func (f *syncHost) PipeCommand(cmd string, in io.Reader, out io.Writer) error {
 	if in != nil {
 		b, err := io.ReadAll(in)
 		f.mu.Lock()
-		f.got.Write(b)
-		f.mu.Unlock()
+		defer f.mu.Unlock()
+		// A credential write is stdin to "cat > file"; it is kept apart from the data the restore receives.
+		if strings.HasPrefix(cmd, "umask 077; cat >") {
+			f.creds = append(f.creds, string(b))
+		} else {
+			f.got.Write(b)
+		}
 		return err
 	}
 	return nil
@@ -66,6 +72,8 @@ func (f *syncHost) PipeCommand(cmd string, in io.Reader, out io.Writer) error {
 func pgReady(cli, size string) func(string) (string, int) {
 	return func(cmd string) (string, int) {
 		switch {
+		case strings.Contains(cmd, "mktemp"):
+			return "/dev/shm/pantau-cred.test01\n", 0
 		case strings.Contains(cmd, "command -v "):
 			if strings.Contains(cmd, cli) {
 				return "yes", 0

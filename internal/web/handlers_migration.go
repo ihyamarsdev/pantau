@@ -129,7 +129,11 @@ func (s *Server) handleMigrationWave(w http.ResponseWriter, r *http.Request, seg
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]interface{}{"wave": wave, "items": items})
+		views := make([]map[string]interface{}, 0, len(items))
+		for i := range items {
+			views = append(views, s.itemView(&items[i]))
+		}
+		writeJSON(w, http.StatusOK, map[string]interface{}{"wave": wave, "items": views})
 	case http.MethodPut:
 		var in store.MigrationWave
 		if !decodeMigrationBody(w, r, &in) {
@@ -214,7 +218,11 @@ func (s *Server) handleMigrationWaveItems(w http.ResponseWriter, r *http.Request
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		writeJSON(w, http.StatusOK, items)
+		views := make([]map[string]interface{}, 0, len(items))
+		for i := range items {
+			views = append(views, s.itemView(&items[i]))
+		}
+		writeJSON(w, http.StatusOK, views)
 	case http.MethodPost:
 		var in store.MigrationItem
 		if !decodeMigrationBody(w, r, &in) {
@@ -253,7 +261,7 @@ func (s *Server) handleMigrationItem(w http.ResponseWriter, r *http.Request, seg
 	}
 	switch r.Method {
 	case http.MethodGet:
-		writeJSON(w, http.StatusOK, item)
+		writeJSON(w, http.StatusOK, s.itemView(item))
 	case http.MethodPut:
 		var in store.MigrationItem
 		if !decodeMigrationBody(w, r, &in) {
@@ -436,13 +444,21 @@ func (s *Server) handleMigrationItemTransition(w http.ResponseWriter, r *http.Re
 		writeMigrationError(w, http.StatusNotFound, errors.New("item not found"))
 		return
 	}
+	// A forward move needs every reference the item names to still exist; a deleted host or workspace stops it.
+	prereq := []string{}
+	if migration.IsForward(item.Status, req.To) {
+		prereq = append(prereq, s.itemMissingReferences(item)...)
+	}
+	parityOK := parityPassed(item.LastParityJSON) && s.parityFresh(item)
+	if parityPassed(item.LastParityJSON) && !parityOK && req.To == migration.Synced {
+		prereq = append(prereq, "the parity check is out of date: a host was inspected after it, run check-parity again")
+	}
 	facts := migration.ItemFacts{
 		HasTarget:       item.TargetHostID > 0 || item.TargetRef != "" || item.TerraformWorkspaceID > 0,
-		HasParity:       parityPassed(item.LastParityJSON), // synced needs a recorded parity check with verdict parity
+		HasParity:       parityOK, // synced needs a recorded parity check with verdict parity, made after the last inspection
 		HasVerification: item.LastVerifyJSON != "",
 		HasRollbackPlan: strings.TrimSpace(item.RollbackPlan) != "",
 	}
-	prereq := []string{}
 	if _, err := migration.CheckTransition(item.Status, req.To); err == nil {
 		prereq = append(prereq, migration.MissingFor(req.To, facts)...)
 	}

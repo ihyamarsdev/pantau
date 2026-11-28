@@ -30,6 +30,8 @@ type migrationSeams struct {
 	S3Endpoint  string
 	GCPTokenURL string
 	CFBase      string // Cloudflare API base for tests; empty uses the public API
+	// AfterDNSChange runs between the record update and the status move. Tests use it to race the move.
+	AfterDNSChange func()
 	HTTP        *http.Client
 }
 

@@ -163,8 +163,16 @@ func TestMigrationItemTransitionPath(t *testing.T) {
 
 	// Record the prerequisites the way the operator does: a target reference, then the parity check and the verification.
 	migCall(t, srv, http.MethodPut, "/api/migration/items/"+itemID, `{"title":"api","kind":"host","target_ref":"i-0abc","rollback_plan":"point DNS back to the GCP VM"}`)
-	if err := db.SetMigrationItemParity(parseID(t, itemID), `{"verdict":"parity"}`); err != nil {
+	// Parity is a real check between two hosts; it must be fresh, so it is run through the endpoint after the hosts exist.
+	srcID, _ := db.CreateHost(&store.Host{Name: "gce-api", Host: "10.8.0.1", Port: 22, User: "root"})
+	dstID, _ := db.CreateHost(&store.Host{Name: "ec2-api", Host: "10.8.0.2", Port: 22, User: "root"})
+	item, _ := db.GetMigrationItem(parseID(t, itemID))
+	item.SourceHostID, item.TargetHostID = srcID, dstID
+	if err := db.UpdateMigrationItem(item); err != nil {
 		t.Fatal(err)
+	}
+	if rec := migCall(t, srv, http.MethodPost, "/api/migration/items/"+itemID+"/check-parity", ""); migJSON(t, rec)["verdict"] != "parity" {
+		t.Fatalf("the check must pass to reach synced: %s", rec.Body.String())
 	}
 
 	later := []struct {

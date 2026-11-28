@@ -19,9 +19,55 @@ import (
 // storedParity is the parity result kept on the item (last_parity_json) and returned to the caller.
 type storedParity struct {
 	migration.Report
-	CheckedAt    string `json:"checked_at"`
-	SourceHostID int64  `json:"source_host_id"`
-	TargetHostID int64  `json:"target_host_id"`
+	CheckedAt         string `json:"checked_at"`
+	SourceHostID      int64  `json:"source_host_id"`
+	TargetHostID      int64  `json:"target_host_id"`
+	SourceInspectedAt string `json:"source_inspected_at,omitempty"` // the host's last inspection when parity was checked
+	TargetInspectedAt string `json:"target_inspected_at,omitempty"`
+}
+
+// parityFresh reports whether the stored verdict still describes the hosts: neither host was inspected after the check.
+// A result without inspection times (written before this check existed) is not fresh, so it must be run again.
+func (s *Server) parityFresh(item *store.MigrationItem) bool {
+	var p storedParity
+	if json.Unmarshal([]byte(item.LastParityJSON), &p) != nil || p.SourceInspectedAt == "" || p.TargetInspectedAt == "" {
+		return false
+	}
+	sides := []struct {
+		id int64
+		at string
+	}{{item.SourceHostID, p.SourceInspectedAt}, {item.TargetHostID, p.TargetInspectedAt}}
+	for _, side := range sides {
+		h, err := s.db.GetHost(side.id)
+		if err != nil || h == nil {
+			return false
+		}
+		if side.at == inspectionNever {
+			// Checked before the host had any inspection: still fresh only while it has none.
+			if h.LastInspected != nil {
+				return false
+			}
+			continue
+		}
+		checked, err := time.Parse(time.RFC3339Nano, side.at)
+		if err != nil {
+			return false
+		}
+		if h.LastInspected != nil && h.LastInspected.After(checked) {
+			return false
+		}
+	}
+	return true
+}
+
+// inspectionNever marks a host that had no inspection when the parity was checked.
+const inspectionNever = "none"
+
+func formatInspected(t *time.Time) string {
+	if t == nil {
+		return inspectionNever
+	}
+	return t.UTC().Format(time.RFC3339Nano)
 }
 
 // hostSnapshot reads one host's latest inspection into the shape the comparison uses.
@@ -91,11 +137,21 @@ func (s *Server) parityFor(item *store.MigrationItem) (storedParity, error) {
 	if err != nil {
 		return storedParity{}, fmt.Errorf("target: %w", err)
 	}
+	srcHost, err := s.db.GetHost(item.SourceHostID)
+	if err != nil || srcHost == nil {
+		return storedParity{}, errors.New("source host does not exist")
+	}
+	dstHost, err := s.db.GetHost(item.TargetHostID)
+	if err != nil || dstHost == nil {
+		return storedParity{}, errors.New("target host does not exist")
+	}
 	return storedParity{
-		Report:       migration.CompareHostParity(src, dst),
-		CheckedAt:    time.Now().UTC().Format(time.RFC3339),
-		SourceHostID: item.SourceHostID,
-		TargetHostID: item.TargetHostID,
+		Report:            migration.CompareHostParity(src, dst),
+		CheckedAt:         time.Now().UTC().Format(time.RFC3339),
+		SourceHostID:      item.SourceHostID,
+		TargetHostID:      item.TargetHostID,
+		SourceInspectedAt: formatInspected(srcHost.LastInspected),
+		TargetInspectedAt: formatInspected(dstHost.LastInspected),
 	}, nil
 }
 

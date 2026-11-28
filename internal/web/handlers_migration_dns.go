@@ -213,19 +213,35 @@ func (s *Server) planCutover(ctx context.Context, item *store.MigrationItem, req
 	return p, nil
 }
 
-// targetAddress is the explicit new content, or the target host's address when none is given.
+// cutoverTargets are the only addresses a cutover may point at: the item's target reference and its target host's
+// address. Anything else is refused, so a request cannot steer DNS or the health probe to an arbitrary host.
+func (s *Server) cutoverTargets(item *store.MigrationItem) []string {
+	var out []string
+	if item.TargetHostID != 0 {
+		if h, err := s.db.GetHost(item.TargetHostID); err == nil && h != nil && h.Host != "" {
+			out = append(out, h.Host)
+		}
+	}
+	if item.TargetRef != "" && !containsString(out, item.TargetRef) {
+		out = append(out, item.TargetRef)
+	}
+	return out
+}
+
+// targetAddress is the explicit new content when it is one of the item's targets, or the first target when none is given.
 func (s *Server) targetAddress(item *store.MigrationItem, explicit string) (string, error) {
-	if strings.TrimSpace(explicit) != "" {
-		return strings.TrimSpace(explicit), nil
+	allowed := s.cutoverTargets(item)
+	if len(allowed) == 0 {
+		return "", errors.New("the item has no target reference or target host to cut over to")
 	}
-	if item.TargetHostID == 0 {
-		return "", errors.New("set new_content or a target host for the item")
+	explicit = strings.TrimSpace(explicit)
+	if explicit == "" {
+		return allowed[0], nil
 	}
-	h, err := s.db.GetHost(item.TargetHostID)
-	if err != nil || h == nil {
-		return "", errors.New("the target host does not exist")
+	if containsString(allowed, explicit) {
+		return explicit, nil
 	}
-	return h.Host, nil
+	return "", fmt.Errorf("new_content %q is not one of the item's targets (%s)", explicit, strings.Join(allowed, ", "))
 }
 
 func (s *Server) handleMigrationDNSCutover(w http.ResponseWriter, r *http.Request, seg string) {
@@ -248,6 +264,10 @@ func (s *Server) handleMigrationDNSCutover(w http.ResponseWriter, r *http.Reques
 	}
 	if item == nil {
 		writeMigrationError(w, http.StatusNotFound, errors.New("item not found"))
+		return
+	}
+	if ip := net.ParseIP(strings.TrimSpace(req.NewContent)); ip != nil && ip.IsLinkLocalUnicast() {
+		writeMigrationError(w, http.StatusBadRequest, errors.New("link-local addresses (169.254.0.0/16) are never valid cutover targets"))
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
@@ -280,8 +300,29 @@ func verdictOfPlan(p cutoverPlan) string {
 	return "blocked: " + strings.Join(p.Blockers, "; ")
 }
 
-// applyCutover writes the snapshot first, then changes the record, then moves the item to cutover and checks parity.
+// applyCutover writes the snapshot first, then changes the record, then moves the item to cutover. Every rule of that move
+// is checked before Cloudflare is called, and a move that fails after the record changed restores the record at once.
+// Purge, inspection and parity run after the move and cannot undo it.
 func (s *Server) applyCutover(ctx context.Context, w http.ResponseWriter, item *store.MigrationItem, req cutoverRequest, plan cutoverPlan) {
+	if !s.migrationRuns.claim(item.ID) {
+		writeMigrationError(w, http.StatusConflict, errors.New("a sync or cutover is already running for this item"))
+		return
+	}
+	defer s.migrationRuns.release(item.ID)
+
+	fresh, err := s.db.GetMigrationItem(item.ID)
+	if err != nil || fresh == nil {
+		writeMigrationError(w, http.StatusConflict, errors.New("the item could not be reloaded before the cutover"))
+		return
+	}
+	if fresh.Status != migration.Verified {
+		writeMigrationError(w, http.StatusConflict, fmt.Errorf("the item is %s: only a verified item is cut over", fresh.Status))
+		return
+	}
+	if missing := migration.MissingFor(migration.Cutover, migration.ItemFacts{HasRollbackPlan: strings.TrimSpace(fresh.RollbackPlan) != ""}); len(missing) > 0 {
+		writeMigrationError(w, http.StatusUnprocessableEntity, errors.New("blocked: "+strings.Join(missing, "; ")))
+		return
+	}
 	cf, err := s.migrationCloudflare(req.CloudflareAccountID)
 	if err != nil {
 		writeMigrationError(w, http.StatusBadGateway, err)
@@ -298,6 +339,21 @@ func (s *Server) applyCutover(ctx context.Context, w http.ResponseWriter, item *
 		writeMigrationError(w, http.StatusBadGateway, errors.New(scrubRunError(err)))
 		return
 	}
+	if s.migrationSeam.AfterDNSChange != nil {
+		s.migrationSeam.AfterDNSChange()
+	}
+
+	moveEv := store.MigrationEvent{WaveID: item.WaveID, ItemID: item.ID, FromStatus: migration.Verified, ToStatus: migration.Cutover,
+		Actor: migrationActor, Summary: "dns cutover: " + plan.Current.Content + " → " + plan.Next.Content}
+	if err := s.db.TransitionMigrationItem(item.ID, migration.Verified, migration.Cutover, moveEv); err != nil {
+		// The record already points at the target but the item did not move: put the record back before answering.
+		comp := restoreRecord(ctx, cf, plan)
+		s.recordDNSEvent(item, false, "dns cutover reverted: "+comp, ev)
+		writeMigrationError(w, http.StatusConflict, errors.New("the item did not move to cutover ("+err.Error()+"); "+comp))
+		return
+	}
+	s.recordDNSEvent(item, false, "dns cutover applied", ev, true)
+
 	purged := ""
 	if len(req.PurgeURLs) > 0 {
 		if err := cf.PurgeCache(ctx, plan.ZoneID, cloudflare.PurgeRequest{Files: req.PurgeURLs}); err != nil {
@@ -306,15 +362,6 @@ func (s *Server) applyCutover(ctx context.Context, w http.ResponseWriter, item *
 			purged = "cache purged for " + strconv.Itoa(len(req.PurgeURLs)) + " URL(s)"
 		}
 	}
-
-	evt := store.MigrationEvent{WaveID: item.WaveID, ItemID: item.ID, FromStatus: migration.Verified, ToStatus: migration.Cutover,
-		Actor: migrationActor, Summary: "dns cutover: " + plan.Previous().Content + " → " + plan.Next.Content}
-	if err := s.db.TransitionMigrationItem(item.ID, migration.Verified, migration.Cutover, evt); err != nil {
-		writeMigrationError(w, http.StatusConflict, errors.New("the record changed and the item did not move to cutover: "+err.Error()+"; use rollback to restore the DNS"))
-		return
-	}
-	s.recordDNSEvent(item, false, "dns cutover applied", ev, true)
-
 	inspection := "not run"
 	if s.inspector != nil && item.TargetHostID != 0 {
 		if err := s.inspector.InspectHostWithTimeout(item.TargetHostID, 60*time.Second); err != nil {
@@ -324,9 +371,8 @@ func (s *Server) applyCutover(ctx context.Context, w http.ResponseWriter, item *
 		}
 	}
 	current, _ := s.db.GetMigrationItem(item.ID)
-	parity, perr := s.parityFor(current)
 	result := map[string]interface{}{"status": migration.Cutover, "purge": purged, "inspection": inspection}
-	if perr == nil {
+	if parity, perr := s.parityFor(current); perr == nil {
 		if raw, err := json.Marshal(parity); err == nil {
 			_ = s.db.SetMigrationItemParity(item.ID, string(raw))
 		}
@@ -335,6 +381,18 @@ func (s *Server) applyCutover(ctx context.Context, w http.ResponseWriter, item *
 		result["parity_error"] = perr.Error()
 	}
 	writeJSON(w, http.StatusOK, result)
+}
+
+// restoreRecord puts the record back to the content it had before the cutover. It reports what happened, for the audit
+// trail and the operator.
+func restoreRecord(ctx context.Context, cf *cloudflare.Client, plan cutoverPlan) string {
+	_, err := cf.UpdateDNSRecord(ctx, plan.ZoneID, plan.RecordID, cloudflare.DNSRecordInput{
+		Type: plan.Current.Type, Name: plan.Name, Content: plan.Current.Content, TTL: plan.Current.TTL, Proxied: plan.Current.Proxied,
+	})
+	if err != nil {
+		return "restoring the record failed (" + scrubRunError(err) + "): restore it from the audit trail"
+	}
+	return "the record was restored to its previous content"
 }
 
 // Previous returns the state the record had before the cutover.

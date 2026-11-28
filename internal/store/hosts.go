@@ -83,6 +83,8 @@ type Host struct {
 	SSHAgentFingerprint string `json:"ssh_agent_fingerprint"`
 	// JumpHostID names the bastion this Host is reached through (ProxyJump); 0 means a direct connection.
 	JumpHostID int64 `json:"jump_host_id"`
+	// MissingCloudAccount is computed on read: the linked cloud account no longer exists. It is never stored.
+	MissingCloudAccount bool `json:"missing_cloud_account,omitempty"`
 	// Location: where the Host runs. CloudAccountID points at a tf_cloud_accounts row and never copies its secrets,
 	// so rotating the account's credentials applies to every Host linked to it.
 	Provider       string `json:"provider"`

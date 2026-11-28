@@ -1085,6 +1085,7 @@ func (s *Server) handleHosts(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
+		s.flagMissingCloudAccounts(hosts)
 		sums, err := s.db.ListSecuritySummaries()
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
