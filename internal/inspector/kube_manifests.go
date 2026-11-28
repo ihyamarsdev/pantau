@@ -811,3 +811,109 @@ func (e *KubeManifestEngine) HelmRollback(ctx context.Context, req KubeManifestE
 	}
 	return res, nil
 }
+
+// Status returns live resource status (`kubectl get` or `helm status`) for the manifest.
+func (e *KubeManifestEngine) Status(ctx context.Context, req KubeManifestExecRequest) (*KubeManifestExecResult, error) {
+	return e.runKubectlOrHelmAction(ctx, req, "status")
+}
+
+// RolloutStatus checks rollout status (`kubectl rollout status` or `helm status`) for the manifest.
+func (e *KubeManifestEngine) RolloutStatus(ctx context.Context, req KubeManifestExecRequest) (*KubeManifestExecResult, error) {
+	return e.runKubectlOrHelmAction(ctx, req, "rollout_status")
+}
+
+// Delete removes resources defined by the manifest (`kubectl delete` or `helm uninstall`). Forbidden on read-only clusters.
+func (e *KubeManifestEngine) Delete(ctx context.Context, req KubeManifestExecRequest) (*KubeManifestExecResult, error) {
+	if req.Cluster != nil && req.Cluster.KubeMode == "read-only" {
+		return nil, ErrKubeReadOnly
+	}
+	return e.runKubectlOrHelmAction(ctx, req, "delete")
+}
+
+func (e *KubeManifestEngine) runKubectlOrHelmAction(ctx context.Context, req KubeManifestExecRequest, kind string) (*KubeManifestExecResult, error) {
+	start := time.Now()
+	ns := strings.TrimSpace(req.Namespace)
+	if ns == "" && req.Manifest != nil {
+		ns = strings.TrimSpace(req.Manifest.DefaultNamespace)
+	}
+	if ns != "" {
+		if err := ValidateKubeIdentifier(ns, "namespace"); err != nil {
+			return nil, err
+		}
+	}
+
+	kcPath, ctxName, kcCleanup, err := prepareKubeconfig(req)
+	if err != nil {
+		return nil, err
+	}
+	defer kcCleanup()
+
+	res := &KubeManifestExecResult{Status: "success"}
+
+	if req.Manifest.Engine == store.KubeManifestEngineHelm {
+		if err := ValidateKubeIdentifier(req.Manifest.HelmReleaseName, "helm_release_name"); err != nil {
+			return nil, err
+		}
+		helm, err := e.helmPath()
+		if err != nil {
+			return nil, fmt.Errorf("helm not available: %w", err)
+		}
+		sub := "status"
+		if kind == "delete" {
+			sub = "uninstall"
+		}
+		args := []string{sub, req.Manifest.HelmReleaseName, "--kubeconfig", kcPath}
+		if ctxName != "" {
+			args = append(args, "--kube-context", ctxName)
+		}
+		if ns != "" {
+			args = append(args, "-n", ns)
+		}
+		stdout, stderr, _, runErr := e.runner()(ctx, helm, args)
+		res.LogOutput = RedactAgentSecrets(strings.TrimSpace(stdout + "\n" + stderr))
+		res.DurationMs = time.Since(start).Milliseconds()
+		if runErr != nil {
+			res.Status = "failed"
+			return res, fmt.Errorf("helm %s failed: %w", sub, runErr)
+		}
+		return res, nil
+	}
+
+	dir, wsCleanup, err := materializeWorkspace(req)
+	if err != nil {
+		return nil, err
+	}
+	defer wsCleanup()
+
+	kubectl, err := e.kubectlPath()
+	if err != nil {
+		return nil, fmt.Errorf("kubectl not available: %w", err)
+	}
+	args := []string{"--kubeconfig", kcPath}
+	if ctxName != "" {
+		args = append(args, "--context", ctxName)
+	}
+	if ns != "" {
+		args = append(args, "-n", ns)
+	}
+	flag := "-f"
+	if req.Manifest.Engine == store.KubeManifestEngineKustomize {
+		flag = "-k"
+	}
+	switch kind {
+	case "status":
+		args = append(args, "get", flag, dir)
+	case "rollout_status":
+		args = append(args, "rollout", "status", flag, dir, "--timeout=30s")
+	case "delete":
+		args = append(args, "delete", flag, dir)
+	}
+	stdout, stderr, _, runErr := e.runner()(ctx, kubectl, args)
+	res.LogOutput = RedactAgentSecrets(strings.TrimSpace(stdout + "\n" + stderr))
+	res.DurationMs = time.Since(start).Milliseconds()
+	if runErr != nil {
+		res.Status = "failed"
+		return res, fmt.Errorf("kubectl %s failed: %w", kind, runErr)
+	}
+	return res, nil
+}

@@ -16,6 +16,8 @@ const (
 	TargetOpenTofu = "tofu"
 	// TargetKubectl is the kubectl CLI that External Cluster operations run with (ADR 0082 scope).
 	TargetKubectl = "kubectl"
+	// TargetHelm is the helm CLI used for Kubernetes Helm manifests.
+	TargetHelm = "helm"
 )
 
 // UserAgent identifies Pantau to the upstream release APIs.
@@ -55,6 +57,8 @@ func Latest(ctx context.Context, target string) (Release, error) {
 		return LatestOpenTofu(ctx)
 	case TargetKubectl:
 		return LatestKubectl(ctx)
+	case TargetHelm:
+		return LatestHelm(ctx)
 	default:
 		return Release{}, fmt.Errorf("unknown target %q", target)
 	}

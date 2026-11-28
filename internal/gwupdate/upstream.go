@@ -100,6 +100,48 @@ func LatestKubectl(ctx context.Context) (Release, error) {
 	return readKubectlRelease(ctx, KubectlBaseURL+"/stable.txt")
 }
 
+// LatestHelm returns the newest stable Helm release from GitHub Releases.
+func LatestHelm(ctx context.Context) (Release, error) {
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+
+	const helmLatestURL = "https://github.com/helm/helm/releases/latest"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, helmLatestURL, nil)
+	if err != nil {
+		return Release{}, err
+	}
+	req.Header.Set("User-Agent", "Pantau/"+UserAgent)
+
+	client := &http.Client{
+		Timeout: requestTimeout,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return Release{}, fmt.Errorf("helm: %w", err)
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
+
+	if resp.StatusCode != http.StatusFound && resp.StatusCode != http.StatusMovedPermanently &&
+		resp.StatusCode != http.StatusPermanentRedirect && resp.StatusCode != http.StatusSeeOther {
+		return Release{}, fmt.Errorf("helm: status %s", resp.Status)
+	}
+	loc := resp.Header.Get("Location")
+	idx := strings.LastIndex(loc, "/tag/")
+	if idx < 0 {
+		return Release{}, fmt.Errorf("helm: unexpected redirect %q", loc)
+	}
+	tag := loc[idx+len("/tag/"):]
+	version := strings.TrimPrefix(tag, "v")
+	if version == "" {
+		return Release{}, fmt.Errorf("helm: empty version in redirect %q", loc)
+	}
+	return Release{Version: version, URL: "https://github.com/helm/helm/releases/tag/" + tag}, nil
+}
+
 // LatestKubectlChannel returns the newest patch release of one Kubernetes minor, e.g. "1.31".
 func LatestKubectlChannel(ctx context.Context, minor string) (Release, error) {
 	if !kubectlMinor.MatchString(minor) {

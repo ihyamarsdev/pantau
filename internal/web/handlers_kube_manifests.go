@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"pantau/internal/gwupdate"
 	"pantau/internal/inspector"
 	"pantau/internal/store"
 )
@@ -20,16 +21,23 @@ func (s *Server) kubeManifestEngine() *inspector.KubeManifestEngine {
 }
 
 // handleKubeCliStatus returns the detection status of kubectl and helm CLIs.
-// GET /api/k8s/cli-status
+// GET /api/k8s/cli-status?check=1
 func (s *Server) handleKubeCliStatus(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"kubectl": inspector.DetectKubectl(),
-		"helm":    inspector.DetectHelm(),
-	})
+	kubectl := inspector.DetectKubectl()
+	helm := inspector.DetectHelm()
+	resp := map[string]interface{}{
+		"kubectl": kubectl,
+		"helm":    helm,
+	}
+	if r.URL.Query().Get("check") == "1" {
+		resp["kubectl_update"] = gwupdate.Check(r.Context(), gwupdate.TargetKubectl, kubectl.Version)
+		resp["helm_update"] = gwupdate.Check(r.Context(), gwupdate.TargetHelm, helm.Version)
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 // handleKubeManifests handles GET /api/k8s/manifests and POST /api/k8s/manifests.
@@ -136,6 +144,12 @@ func (s *Server) handleKubeManifestRoute(w http.ResponseWriter, r *http.Request)
 		s.handleKubeManifestExec(w, r, id, "dry_run")
 	case "apply":
 		s.handleKubeManifestExec(w, r, id, "apply")
+	case "status":
+		s.handleKubeManifestExec(w, r, id, "status")
+	case "rollout-status":
+		s.handleKubeManifestExec(w, r, id, "rollout_status")
+	case "delete":
+		s.handleKubeManifestExec(w, r, id, "delete")
 	case "runs":
 		s.handleKubeManifestRuns(w, r, id)
 	case "rollback":
@@ -272,7 +286,7 @@ func (s *Server) handleKubeManifestExec(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 
-	if action == "apply" && execReq.Cluster != nil && execReq.Cluster.KubeMode == "read-only" {
+	if (action == "apply" || action == "delete") && execReq.Cluster != nil && execReq.Cluster.KubeMode == "read-only" {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": inspector.ErrKubeReadOnly.Error()})
 		return
 	}
@@ -289,6 +303,12 @@ func (s *Server) handleKubeManifestExec(w http.ResponseWriter, r *http.Request, 
 		res, err = eng.DryRun(ctx, execReq)
 	case "apply":
 		res, err = eng.Apply(ctx, execReq)
+	case "status":
+		res, err = eng.Status(ctx, execReq)
+	case "rollout_status":
+		res, err = eng.RolloutStatus(ctx, execReq)
+	case "delete":
+		res, err = eng.Delete(ctx, execReq)
 	}
 
 	if errors.Is(err, inspector.ErrKubeReadOnly) {
