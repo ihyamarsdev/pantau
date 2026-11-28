@@ -546,6 +546,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/api/terraform/varsets", s.authMiddleware(s.handleTerraformVarsets))
 	s.mux.HandleFunc("/api/terraform/varsets/", s.authMiddleware(s.handleTerraformVarsetRoute))
 	s.mux.HandleFunc("/api/cloud-accounts/", s.authMiddleware(s.handleCloudAccountDiscovery))
+	s.mux.HandleFunc("/api/migration/", s.authMiddleware(s.handleMigration))
 	s.mux.HandleFunc("/api/terraform/cloud-accounts", s.authMiddleware(s.handleTerraformCloudAccounts))
 	s.mux.HandleFunc("/api/terraform/cloud-accounts/", s.authMiddleware(s.handleTerraformCloudAccountRoute))
 	s.mux.HandleFunc("/api/terraform/policies", s.authMiddleware(s.handleTerraformPolicies))
