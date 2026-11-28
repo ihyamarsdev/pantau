@@ -170,12 +170,19 @@ func verifyAzure(ctx context.Context, hc *http.Client, v map[string]string) (str
 	return v["tenant_id"], nil
 }
 
-func verifyGCP(ctx context.Context, hc *http.Client, v map[string]string) (string, error) {
+// SignAWSRequest adds AWS Signature Version 4 headers to req for the given service and region.
+func SignAWSRequest(req *http.Request, body []byte, ak, sk, token, region, service string, t time.Time) {
+	signV4(req, body, ak, sk, token, region, service, t)
+}
+
+// GCPAccessToken exchanges a service account key (credentials JSON) for an OAuth2 access token with the cloud-platform
+// scope, using the JWT bearer grant. tokenURL is the token endpoint. Errors never contain key material.
+func GCPAccessToken(ctx context.Context, hc *http.Client, tokenURL, credentialsJSON string) (string, error) {
 	var sa struct {
 		ClientEmail string `json:"client_email"`
 		PrivateKey  string `json:"private_key"`
 	}
-	if err := json.Unmarshal([]byte(v["credentials_json"]), &sa); err != nil {
+	if err := json.Unmarshal([]byte(credentialsJSON), &sa); err != nil {
 		return "", errors.New("credentials_json is not valid JSON")
 	}
 	key, err := parseRSAKey(sa.PrivateKey)
@@ -185,7 +192,7 @@ func verifyGCP(ctx context.Context, hc *http.Client, v map[string]string) (strin
 	now := time.Now()
 	claims, _ := json.Marshal(map[string]any{
 		"iss": sa.ClientEmail, "scope": "https://www.googleapis.com/auth/cloud-platform",
-		"aud": cloudEndpoints.GCPToken, "iat": now.Unix(), "exp": now.Add(time.Hour).Unix(),
+		"aud": tokenURL, "iat": now.Unix(), "exp": now.Add(time.Hour).Unix(),
 	})
 	b64 := base64.RawURLEncoding.EncodeToString
 	signing := b64([]byte(`{"alg":"RS256","typ":"JWT"}`)) + "." + b64(claims)
@@ -198,7 +205,7 @@ func verifyGCP(ctx context.Context, hc *http.Client, v map[string]string) (strin
 		"grant_type": {"urn:ietf:params:oauth:grant-type:jwt-bearer"},
 		"assertion":  {signing + "." + b64(sig)},
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, cloudEndpoints.GCPToken, strings.NewReader(form.Encode()))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, tokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
 		return "", err
 	}
@@ -220,7 +227,15 @@ func verifyGCP(ctx context.Context, hc *http.Client, v map[string]string) (strin
 	if json.Unmarshal(body, &tok) != nil || tok.AccessToken == "" {
 		return "", errors.New("token endpoint returned no access token")
 	}
-	code, _, err = bearerGet(ctx, hc, fmt.Sprintf(cloudEndpoints.GCPProject, url.PathEscape(v["project_id"])), tok.AccessToken)
+	return tok.AccessToken, nil
+}
+
+func verifyGCP(ctx context.Context, hc *http.Client, v map[string]string) (string, error) {
+	token, err := GCPAccessToken(ctx, hc, cloudEndpoints.GCPToken, v["credentials_json"])
+	if err != nil {
+		return "", err
+	}
+	code, _, err := bearerGet(ctx, hc, fmt.Sprintf(cloudEndpoints.GCPProject, url.PathEscape(v["project_id"])), token)
 	if err != nil {
 		return "", err
 	}

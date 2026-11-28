@@ -33,6 +33,7 @@ import (
 
 	"pantau/internal/ansible"
 	"pantau/internal/cloudflare"
+	"pantau/internal/cloudinv"
 	"pantau/internal/dockerhub"
 	"pantau/internal/globe"
 	"pantau/internal/inspector"
@@ -89,6 +90,8 @@ type Server struct {
 	dispatcher        *notify.Dispatcher
 	provisioner       sshrunner.KeyProvisioner
 	transferMgr       *transfer.Manager
+	cloudVMs          cloudVMCache     // VM discovery results per account and region, 30s TTL (handlers_cloud_discovery.go)
+	cloudVMClient     *cloudinv.Client // test seam; nil uses the public provider endpoints
 	snapshotMgr       *snapshot.Manager
 	updaterMgr        *updater.Manager
 	netdiagService    *netdiag.Service
@@ -542,6 +545,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/api/terraform/runs/", s.authMiddleware(s.handleTerraformRunRoute))
 	s.mux.HandleFunc("/api/terraform/varsets", s.authMiddleware(s.handleTerraformVarsets))
 	s.mux.HandleFunc("/api/terraform/varsets/", s.authMiddleware(s.handleTerraformVarsetRoute))
+	s.mux.HandleFunc("/api/cloud-accounts/", s.authMiddleware(s.handleCloudAccountDiscovery))
 	s.mux.HandleFunc("/api/terraform/cloud-accounts", s.authMiddleware(s.handleTerraformCloudAccounts))
 	s.mux.HandleFunc("/api/terraform/cloud-accounts/", s.authMiddleware(s.handleTerraformCloudAccountRoute))
 	s.mux.HandleFunc("/api/terraform/policies", s.authMiddleware(s.handleTerraformPolicies))

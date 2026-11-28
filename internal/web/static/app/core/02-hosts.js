@@ -2258,3 +2258,141 @@ function syncLegacySSHWarn() {
   const badge = document.getElementById('hostLegacySSHBadge');
   if (badge) badge.style.display = cb && cb.checked ? '' : 'none';
 }
+
+
+// ---- Cloud VM discovery (Milestone 1.2): list a GCP or AWS account's VMs, then import the chosen ones as Hosts.
+const CD_PROVIDERS = ['gcp', 'aws'];
+
+async function openCloudDiscoverModal() {
+  let accounts = [];
+  try {
+    const res = await fetch('/api/terraform/cloud-accounts');
+    if (res.ok) accounts = (await res.json()).accounts || [];
+  } catch (err) {
+    console.error('Failed to load cloud accounts:', err);
+  }
+  const supported = accounts.filter(a => CD_PROVIDERS.includes(a.provider));
+  document.getElementById('cdAccount').innerHTML = supported.length
+    ? supported.map(a => `<option value="${a.id}">${escapeHtml(a.name)} (${escapeHtml(hostProviderLabel(a.provider))})</option>`).join('')
+    : `<option value="">${escapeHtml(t('cloud_discover_none', 'No GCP or AWS cloud account yet'))}</option>`;
+  document.getElementById('cdTableWrap').innerHTML = '';
+  document.getElementById('cdStatus').textContent = '';
+  document.getElementById('cdResults').textContent = '';
+  await loadCdKeys();
+  openModal('cloudDiscoverModal');
+}
+
+async function loadCdKeys() {
+  const sel = document.getElementById('cdKey');
+  let keys = [];
+  try {
+    const res = await fetch('/api/ssh-keys');
+    if (res.ok) keys = await res.json();
+  } catch (err) {
+    console.error('Failed to load SSH keys:', err);
+  }
+  sel.innerHTML = `<option value="0">${escapeHtml(t('ssh_key_global', 'Global key (default)'))}</option>` +
+    (Array.isArray(keys) ? keys : []).map(k => `<option value="${k.id}">${escapeHtml(k.name)}</option>`).join('');
+}
+
+// cloudDiscoverList reads the provider. refresh=true bypasses the server's 30-second cache.
+async function cloudDiscoverList(refresh) {
+  const id = document.getElementById('cdAccount').value;
+  const status = document.getElementById('cdStatus');
+  if (!id) return;
+  status.textContent = t('cloud_discover_loading', 'Reading the provider...');
+  const qs = new URLSearchParams({ refresh: refresh ? 'true' : 'false' });
+  const region = document.getElementById('cdRegion').value.trim();
+  if (region) qs.set('region', region);
+  let data = {};
+  try {
+    const res = await fetch(`/api/cloud-accounts/${id}/discover-hosts?${qs}`);
+    data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      status.textContent = data.error || t('cloud_discover_failed', 'Could not list the VMs');
+      document.getElementById('cdTableWrap').innerHTML = '';
+      return;
+    }
+  } catch (err) {
+    status.textContent = t('cloud_discover_failed', 'Could not list the VMs');
+    return;
+  }
+  const counts = `${t('cloud_discover_registered', 'Registered')}: ${data.registered} · ${t('cloud_discover_unregistered', 'Not in Pantau')}: ${data.unregistered}`;
+  status.textContent = data.cached ? `${counts} · ${t('cloud_discover_cached', 'from cache')}` : counts;
+  renderCdTable(data.vms || []);
+}
+
+function renderCdTable(vms) {
+  const wrap = document.getElementById('cdTableWrap');
+  if (!vms.length) {
+    wrap.innerHTML = `<p class="form-hint">${escapeHtml(t('cloud_discover_empty', 'No VMs in this account and region.'))}</p>`;
+    return;
+  }
+  const rows = vms.map(v => {
+    const registered = v.status === 'registered';
+    const badge = registered
+      ? `<span class="badge">${escapeHtml(t('cloud_discover_registered', 'Registered'))}</span>`
+      : `<span class="badge">${escapeHtml(t('cloud_discover_unregistered', 'Not in Pantau'))}</span>`;
+    return `<tr>
+      <td><input type="checkbox" class="cd-cb" value="${escapeHtml(v.instance_id)}" ${registered ? 'disabled' : ''} aria-label="${escapeHtml(v.name)}" /></td>
+      <td>${escapeHtml(v.name)}</td>
+      <td style="font-family: var(--font-mono); font-size: var(--fs-xs);">${escapeHtml(v.instance_id)}</td>
+      <td>${escapeHtml(v.zone || v.region || '-')}</td>
+      <td>${escapeHtml(v.instance_type || '-')}</td>
+      <td>${escapeHtml(v.state || '-')}</td>
+      <td style="font-size: var(--fs-xs);">${escapeHtml(v.private_ip || '-')} / ${escapeHtml(v.public_ip || '-')}</td>
+      <td>${badge}</td>
+    </tr>`;
+  }).join('');
+  wrap.innerHTML = `<table style="width: 100%; font-size: var(--fs-sm);">
+    <thead><tr><th></th><th>${escapeHtml(t('cloud_discover_col_name', 'Name'))}</th><th>ID</th><th>Zone</th><th>Type</th>
+    <th>${escapeHtml(t('cloud_discover_col_state', 'State'))}</th><th>${escapeHtml(t('cloud_discover_col_ip', 'Private / public IP'))}</th><th></th></tr></thead>
+    <tbody>${rows}</tbody></table>`;
+}
+
+// cloudDiscoverImport previews (dryRun) or saves the checked VMs. Already-registered VMs are skipped by the server.
+async function cloudDiscoverImport(dryRun) {
+  const id = document.getElementById('cdAccount').value;
+  const out = document.getElementById('cdResults');
+  const ids = Array.from(document.querySelectorAll('.cd-cb:checked')).map(cb => cb.value);
+  if (!id || !ids.length) {
+    out.textContent = t('cloud_discover_pick', 'Select at least one VM.');
+    return;
+  }
+  const body = {
+    instance_ids: ids,
+    region: document.getElementById('cdRegion').value.trim(),
+    address: document.getElementById('cdAddress').value,
+    user: document.getElementById('cdUser').value.trim(),
+    port: 22,
+    key_id: parseInt(document.getElementById('cdKey').value, 10) || 0,
+    environment: document.getElementById('cdEnv').value.trim(),
+    dry_run: dryRun,
+  };
+  let data = {};
+  try {
+    const res = await fetch(`/api/cloud-accounts/${id}/import-hosts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      out.textContent = data.error || 'error';
+      return;
+    }
+  } catch (err) {
+    out.textContent = 'error';
+    return;
+  }
+  out.textContent = (data.results || []).map(r => {
+    const status = t('cd_status_' + r.status, r.status);
+    const extra = [r.host, r.reason].filter(Boolean).join(' — ');
+    return `${r.name || r.instance_id}: ${status}${extra ? ' (' + extra + ')' : ''}`;
+  }).join('\n');
+  if (!dryRun && data.imported > 0) {
+    showToast(t('cloud_discover_imported', 'Hosts imported'), 'success');
+    loadHosts();
+    cloudDiscoverList(true);
+  }
+}

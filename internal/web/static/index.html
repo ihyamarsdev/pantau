@@ -3940,6 +3940,7 @@ body.side-panel-collapsed .side-panel-collapse-btn .icon { transform: rotate(180
           <svg id="inspectAllIcon" class="icon"><use href="#i-rotate-ccw"/></svg>
         </button>
         <button class="btn btn-sm header-btn" onclick="openBulkExecModal()" title="Run Bulk Command" data-i18n-title="bulk_exec_title" style="height: 32px; display: inline-flex; align-items: center; gap: 4px;"><svg class="icon icon-sm"><use href="#i-square-terminal"/></svg> <span data-i18n="bulk_exec_btn">Bulk Exec</span></button>
+        <button class="btn btn-sm" onclick="openCloudDiscoverModal()" data-i18n="cloud_discover_btn" style="height: 32px; display: inline-flex; align-items: center; gap: 4px;">Discover VMs</button>
         <button class="btn btn-primary btn-sm" onclick="openAddHostModal()" data-i18n="add_host" style="height: 32px; display: inline-flex; align-items: center; gap: 4px;"><svg class="icon icon-sm"><use href="#i-plus"/></svg> <span>+ Add Host</span></button>
         <button class="btn btn-sm header-btn" onclick="openImportHostsModal()" title="Import Hosts from SSH Config" data-i18n-title="import_hosts_title" style="height: 32px; display: inline-flex; align-items: center; gap: 4px;"><svg class="icon icon-sm"><use href="#i-download"/></svg> <span data-i18n="import_hosts_btn">Import</span></button>
       </div>
@@ -5496,6 +5497,59 @@ body.side-panel-collapsed .side-panel-collapse-btn .icon { transform: rotate(180
     <div class="modal-footer" style="display: flex; gap: 8px; justify-content: flex-end;">
       <button class="btn btn-ghost" onclick="closeModal('hostGroupModal')" data-i18n="cancel">Cancel</button>
       <button class="btn btn-primary" id="hostGroupSaveBtn" onclick="saveHostGroupRename()" data-i18n="save">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Cloud VM discovery (list a GCP or AWS account's VMs, import the chosen ones as Hosts) -->
+<div id="cloudDiscoverModal" role="dialog" aria-modal="true" class="modal">
+  <div class="modal-content modal-dialog-lg" style="max-width: 920px;">
+    <div class="modal-header">
+      <h3 style="font-size: var(--fs-md); margin: 0;" data-i18n="cloud_discover_title">Discover VMs from a Cloud Account</h3>
+      <button class="btn btn-sm btn-ghost" onclick="closeModal('cloudDiscoverModal')" aria-label="Close"><svg class="icon"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="modal-body" style="display: flex; flex-direction: column; gap: 10px;">
+      <div style="display: grid; grid-template-columns: 2fr 1fr auto; gap: 8px; align-items: end;">
+        <div>
+          <label class="form-label" for="cdAccount" data-i18n="cloud_discover_account">Cloud Account</label>
+          <select id="cdAccount"></select>
+        </div>
+        <div>
+          <label class="form-label" for="cdRegion" data-i18n="cloud_discover_region">Region (optional)</label>
+          <input type="text" id="cdRegion" maxlength="64" autocomplete="off" />
+        </div>
+        <button class="btn btn-primary" onclick="cloudDiscoverList(true)" data-i18n="cloud_discover_list">List VMs</button>
+      </div>
+      <span class="form-hint" id="cdStatus"></span>
+      <div id="cdTableWrap" style="max-height: 300px; overflow: auto;"></div>
+      <div style="display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 8px;">
+        <div>
+          <label class="form-label" for="cdAddress" data-i18n="cloud_discover_address">Address</label>
+          <select id="cdAddress">
+            <option value="" data-i18n="cloud_discover_addr_auto">Public if present</option>
+            <option value="public" data-i18n="cloud_discover_addr_public">Public</option>
+            <option value="private" data-i18n="cloud_discover_addr_private">Private</option>
+          </select>
+        </div>
+        <div>
+          <label class="form-label" for="cdUser" data-i18n="cloud_discover_user">SSH user</label>
+          <input type="text" id="cdUser" value="root" maxlength="64" autocomplete="off" />
+        </div>
+        <div>
+          <label class="form-label" for="cdKey" data-i18n="ssh_auth_key">SSH Authentication Key</label>
+          <select id="cdKey"></select>
+        </div>
+        <div>
+          <label class="form-label" for="cdEnv" data-i18n="host_environment">Environment</label>
+          <input type="text" id="cdEnv" list="envSuggestions" maxlength="32" autocomplete="off" />
+        </div>
+      </div>
+      <div id="cdResults" class="form-hint" style="white-space: pre-wrap;"></div>
+    </div>
+    <div class="modal-footer" style="display: flex; gap: 8px; justify-content: flex-end;">
+      <button class="btn btn-ghost" onclick="closeModal('cloudDiscoverModal')" data-i18n="cancel">Cancel</button>
+      <button class="btn" onclick="cloudDiscoverImport(true)" data-i18n="cloud_discover_preview">Preview</button>
+      <button class="btn btn-primary" onclick="cloudDiscoverImport(false)" data-i18n="cloud_discover_import">Import selected</button>
     </div>
   </div>
 </div>

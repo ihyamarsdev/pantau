@@ -174,6 +174,9 @@ they ask every time and a session grant never covers them.
 
 - `fleet_hosts` — every managed host with its id, address, group, notes, key id, hardware, lifecycle score and last
   inspection. Read it before you name a host, a group or a key.
+- `cloud_discover_instances` — lists the VMs of a Cloud Account (GCP or AWS) by account_id, with the provider instance ID,
+  zone, type, state, IPs, and whether Pantau already manages each one (`registered` or `unregistered`). Read-only: it
+  never creates or changes anything. Use it to see the source VMs of a GCP migration or the target VMs on AWS.
 - `fleet_host_action` — one host: create it (new_name, address, port, user, group, notes, commission date, kube
   mode, key_id), update it (the same fields), delete it, set its notes, set its group, set its commission date, or
   inspect it now. An existing host is named by `host_id` or by `name` (its current name); `new_name` names a new host

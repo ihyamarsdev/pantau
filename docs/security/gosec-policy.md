@@ -21,6 +21,8 @@ purpose everywhere, so they are excluded globally rather than suppressed line by
   The second now refuses any Host header that is neither `localhost` nor an IP literal. Both are annotated.
 - **G704 SSRF** (`globe/resolver.go`): `httpLookup` rejects anything that is not an IP literal before building either
   lookup URL. The API key is query-escaped.
+- **G704 SSRF** (`cloudinv/discover.go`): VM discovery builds the EC2 host only from an AWS region that matches
+  `awsRegionRe`; the GCP host is constant and the project ID is only a path segment (escaped). Read-only list calls.
 - **G702 command injection** (`handlers_terraform.go`): the git URL and branch are rejected if they start with `-`, and
   `--` ends option parsing before the URL. Without this, `--upload-pack=<cmd>` would run a command.
 - **G702** (`updater.go`): `os.Executable()`, the running binary itself.
