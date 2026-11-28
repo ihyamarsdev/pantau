@@ -270,6 +270,10 @@ func (s *Server) fleetHostUpdate(r *http.Request, h *store.Host, args map[string
 		// The PUT replaces the whole record, so the location must be carried over or an edit would reset it.
 		"provider": h.Provider, "region": h.Region, "cloud_account_id": h.CloudAccountID,
 		"instance_id": h.InstanceID, "environment": h.Environment,
+		// Network, bastion, SSH mode and manual geo override are replaced by the PUT too, so they are carried over.
+		"network_id": h.NetworkID, "jump_host_id": h.JumpHostID, "allow_legacy_ssh": h.AllowLegacySSH,
+		"ssh_agent": h.SSHAgent, "ssh_agent_fingerprint": h.SSHAgentFingerprint,
+		"geo_lat": h.GeoLat, "geo_lon": h.GeoLon, "geo_region": h.GeoRegion, "geo_label": h.GeoLabel,
 	}
 	if v := argStr(args, "new_name"); v != "" {
 		body["name"] = v

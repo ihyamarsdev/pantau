@@ -347,6 +347,40 @@ func TestAgentFleetHostUpdateKeepsCustomKey(t *testing.T) {
 	}
 }
 
+// An agent edit replaces the whole host record on the API, so the location, the SSH mode and the geo override
+// the tool does not mention must survive it.
+func TestAgentFleetHostUpdateKeepsLocationAndSSHMode(t *testing.T) {
+	t.Parallel()
+	srv, db, hostID := fleetServer(t)
+	acct, err := db.CreateTFCloudAccount(&store.TFCloudAccount{Name: "aws-prod", Provider: "aws", Fields: map[string]string{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, _ := db.GetHost(hostID)
+	h.Provider, h.Region, h.CloudAccountID, h.InstanceID, h.Environment = "aws", "ap-southeast-3", acct, "i-0abc", "prod"
+	h.AllowLegacySSH = true
+	if err := db.UpdateHost(h); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.UpdateHostGeo(hostID, -6.2, 106.8, "Jakarta", "DC Jakarta"); err != nil {
+		t.Fatal(err)
+	}
+	go func() { decideNext(t, srv, true) }()
+	if out, isErr := callTool(t, srv, "fleet_host_action", `{"host_id":`+fleetItoa(hostID)+`,"action":"update","notes":"moved"}`); isErr {
+		t.Fatalf("host update: %s", out)
+	}
+	got, _ := db.GetHost(hostID)
+	if got.Provider != "aws" || got.Region != "ap-southeast-3" || got.CloudAccountID != acct || got.InstanceID != "i-0abc" || got.Environment != "prod" {
+		t.Fatalf("location was reset by the edit: %+v", got)
+	}
+	if !got.AllowLegacySSH {
+		t.Fatalf("legacy SSH mode was reset by the edit")
+	}
+	if got.GeoRegion != "Jakarta" || got.GeoLabel != "DC Jakarta" || got.GeoLat != -6.2 || got.GeoLon != 106.8 {
+		t.Fatalf("manual geo override was reset by the edit: %+v", got)
+	}
+}
+
 // A new host is registered with the key of the SSH Key Library, never with a key from the model.
 func TestAgentFleetHostCreate(t *testing.T) {
 	t.Parallel()
