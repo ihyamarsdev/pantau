@@ -49,3 +49,6 @@
 .mig-endpoint legend { font-size: var(--fs-xs); color: var(--text-muted); }
 .mig-confirm { display: flex; gap: 6px; align-items: flex-start; font-size: var(--fs-sm); }
 .mig-sync-out { white-space: pre-wrap; font-family: var(--font-mono); font-size: var(--fs-xs); background: var(--surface-2); border-radius: var(--radius-sm); padding: 8px; min-height: 40px; }
+
+/* Warnings on an item: stale parity and missing references (Milestone K2). */
+.mig-warn { font-size: var(--fs-sm); padding: 6px 8px; border-radius: var(--radius-sm); background: var(--warning-soft, #fef3c7); border: 1px solid var(--warning-border, #f59e0b); }

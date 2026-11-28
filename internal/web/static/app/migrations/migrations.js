@@ -38,6 +38,19 @@
       mig_sync_dst_bucket: 'Target bucket', mig_sync_dst_prefix: 'Target prefix', mig_sync_src_path: 'Source path',
       mig_sync_dst_path: 'Target path', mig_sync_none_accounts: 'No matching cloud account is registered yet.',
       mig_sync_running: 'A sync is already running for this item.',
+      mig_dns_cutover_btn: 'Cutover DNS', mig_dns_rollback_btn: 'Rollback DNS', mig_dns_cutover_title: 'Cut over DNS',
+      mig_dns_rollback_title: 'Roll back DNS', mig_dns_account: 'Cloudflare account', mig_dns_new_content: 'New content (optional, defaults to the target)',
+      mig_dns_health_port: 'Health port', mig_dns_health_path: 'Health path', mig_dns_purge: 'Purge URLs (one per line)',
+      mig_dns_confirm: 'I have reviewed the preview and confirm this DNS change.', mig_dns_apply: 'Apply cutover',
+      mig_dns_restore: 'Restore DNS', mig_dns_source_stopped: 'The source service was stopped during the cutover',
+      mig_dns_current: 'Current record', mig_dns_next: 'New record', mig_dns_health: 'Target health', mig_dns_done: 'Done',
+      mig_dns_no_plan: 'No preview yet.', mig_warn_stale: 'The parity result is out of date: a host was inspected after it.',
+      mig_warn_missing: 'Missing reference:', mig_blk_verify: 'The item must be verified first.',
+      mig_blk_parity: 'Run the parity check first.', mig_blk_stale: 'The parity check is out of date: run it again.',
+      mig_blk_tcp: 'The target does not accept connections on the health port.', mig_blk_http: 'The target does not answer healthily over HTTP.',
+      mig_blk_multi: 'More than one record has this name.', mig_blk_norec: 'No A, AAAA or CNAME record has this name.',
+      mig_blk_target: 'The address is not one of this item\'s targets.', mig_blk_account: 'Choose the Cloudflare account.',
+      mig_blk_approval: 'Approval is required before this change runs.',
     },
     id: {
       mig_nav: 'Migrasi', mig_title: 'Gelombang migrasi', mig_new_wave: 'Gelombang baru', mig_name: 'Nama', mig_desc: 'Deskripsi',
@@ -68,6 +81,19 @@
       mig_sync_dst_bucket: 'Bucket target', mig_sync_dst_prefix: 'Prefix target', mig_sync_src_path: 'Path sumber',
       mig_sync_dst_path: 'Path target', mig_sync_none_accounts: 'Belum ada akun cloud yang sesuai terdaftar.',
       mig_sync_running: 'Sinkronisasi untuk item ini sedang berjalan.',
+      mig_dns_cutover_btn: 'Cutover DNS', mig_dns_rollback_btn: 'Rollback DNS', mig_dns_cutover_title: 'Cutover DNS',
+      mig_dns_rollback_title: 'Rollback DNS', mig_dns_account: 'Akun Cloudflare', mig_dns_new_content: 'Isi baru (opsional, default target)',
+      mig_dns_health_port: 'Port health check', mig_dns_health_path: 'Path health check', mig_dns_purge: 'URL untuk purge (satu per baris)',
+      mig_dns_confirm: 'Saya sudah meninjau pratinjau dan mengonfirmasi perubahan DNS ini.', mig_dns_apply: 'Terapkan cutover',
+      mig_dns_restore: 'Pulihkan DNS', mig_dns_source_stopped: 'Layanan sumber dihentikan selama cutover',
+      mig_dns_current: 'Record saat ini', mig_dns_next: 'Record baru', mig_dns_health: 'Kesehatan target', mig_dns_done: 'Selesai',
+      mig_dns_no_plan: 'Belum ada pratinjau.', mig_warn_stale: 'Hasil paritas sudah basi: sebuah host diinspeksi setelahnya.',
+      mig_warn_missing: 'Referensi hilang:', mig_blk_verify: 'Item harus diverifikasi terlebih dahulu.',
+      mig_blk_parity: 'Jalankan cek paritas terlebih dahulu.', mig_blk_stale: 'Cek paritas sudah basi: jalankan ulang.',
+      mig_blk_tcp: 'Target tidak menerima koneksi di port health check.', mig_blk_http: 'Target tidak merespons sehat lewat HTTP.',
+      mig_blk_multi: 'Ada lebih dari satu record dengan nama ini.', mig_blk_norec: 'Tidak ada record A, AAAA, atau CNAME dengan nama ini.',
+      mig_blk_target: 'Alamat ini bukan salah satu target item.', mig_blk_account: 'Pilih akun Cloudflare.',
+      mig_blk_approval: 'Perlu persetujuan sebelum perubahan ini dijalankan.',
     },
   };
   if (typeof I18N !== 'undefined') {
@@ -126,6 +152,10 @@
   function itemHtml(it) {
     const parity = state.parity[it.id] || (it.last_parity_json ? safeParse(it.last_parity_json) : null);
     const notice = state.notice[it.id];
+    const warns = [];
+    if (it.parity_stale) warns.push(M.t('mig_warn_stale', 'The parity result is out of date: a host was inspected after it.'));
+    (it.missing_references || []).forEach((x) => warns.push(M.t('mig_warn_missing', 'Missing reference:') + ' ' + x));
+    const warnHtml = warns.length ? `<div class="mig-warn">${warns.map((w) => esc(w)).join('<br>')}</div>` : '';
     const noticeHtml = notice ? `<div class="mig-notice ${notice.kind}">${esc(notice.text)}</div>` : '';
     const next = nextStage(it.status);
     return `<article class="mig-item" data-item="${it.id}">
@@ -148,8 +178,11 @@
           <button class="btn btn-sm btn-danger" onclick="Migrations.rollback(${it.id})" ${it.status === 'decommissioned' ? 'disabled' : ''}>${esc(M.t('mig_rollback', 'Rollback'))}</button>
         </span>
         <button class="btn btn-sm" onclick="Migrations.openSync(${it.id})">${esc(M.t('mig_sync', 'Sync data'))}</button>
+        ${it.cf_zone_id && it.cf_record_name ? `<button class="btn btn-sm" onclick="Migrations.openDNS(${it.id}, 'cutover')">${esc(M.t('mig_dns_cutover_btn', 'Cutover DNS'))}</button>
+        <button class="btn btn-sm btn-ghost" onclick="Migrations.openDNS(${it.id}, 'rollback')">${esc(M.t('mig_dns_rollback_btn', 'Rollback DNS'))}</button>` : ''}
         <button class="btn btn-sm btn-ghost" onclick="Migrations.askAgent(${it.id})">${esc(M.t('mig_ask_agent', 'Ask Agent'))}</button>
       </div>
+      ${warnHtml}
       ${noticeHtml}
       ${parity ? findingsHtml(parity) : ''}
     </article>`;
@@ -273,7 +306,7 @@
     if (!to) { notify(itemId, 'info', M.t('mig_at_end', 'Already at the final stage.')); return; }
     const r = await api('POST', '/api/migration/items/' + itemId + '/transition', { to, dry_run: true });
     if (!r.ok) { notify(itemId, 'error', r.data.error || M.t('mig_failed', 'Could not complete the action')); return; }
-    const blockers = (r.data.blockers || []).join('; ');
+    const blockers = (r.data.blockers || []).map(M.blockerText).join('; ');
     notify(itemId, r.data.allowed ? 'ok' : 'warn', r.data.allowed ? M.t('mig_dry_allowed', 'Dry run: the next step is allowed.') : M.t('mig_dry_blocked', 'Dry run: blocked by') + ' ' + blockers);
   };
 
@@ -460,6 +493,109 @@
     }
     // The board is not re-rendered here: that would close this drawer and drop the result. Close and reopen to refresh items.
   }
+
+  /* ---------- DNS cutover and rollback (Milestone 3.2 UI): preview first; apply needs the confirm box. ---------- */
+  const RULES = [
+    ['the item must be verified before', 'mig_blk_verify'], ['a parity check (run check-parity first)', 'mig_blk_parity'],
+    ['the parity check is out of date', 'mig_blk_stale'], ['does not accept TCP', 'mig_blk_tcp'],
+    ['does not answer healthily', 'mig_blk_http'], ['more than one record is named', 'mig_blk_multi'],
+    ['no A, AAAA or CNAME record', 'mig_blk_norec'], ['is not one of the item', 'mig_blk_target'],
+    ['choose the Cloudflare account', 'mig_blk_account'], ['approval required', 'mig_blk_approval'],
+  ];
+  // blockerText translates the server's blocker where it is one of the known texts; any other text is shown as sent.
+  M.blockerText = function (text) {
+    const s = String(text || '');
+    for (const [needle, key] of RULES) if (s.includes(needle)) return M.t(key, s);
+    return s;
+  };
+
+  const dns = { itemId: null, mode: null, accounts: [] };
+  M.openDNS = async function (itemId, mode) {
+    const it = state.items.find((x) => x.id === itemId);
+    if (!it) return;
+    dns.itemId = itemId; dns.mode = mode;
+    const acc = await api('GET', '/api/cloudflare/accounts');
+    dns.accounts = acc.ok && Array.isArray(acc.data) ? acc.data : [];
+    renderDNS();
+  };
+
+  function renderDNS() {
+    const root = document.getElementById('sectionMigrations');
+    if (!root || dns.itemId === null) return;
+    const isCut = dns.mode === 'cutover';
+    const accounts = dns.accounts.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join('');
+    const fields = isCut
+      ? `<label class="mig-field"><span>${esc(M.t('mig_dns_new_content', 'New content (optional, defaults to the target)'))}</span><input id="dn-content" maxlength="255" autocomplete="off" /></label>
+         <label class="mig-field"><span>${esc(M.t('mig_dns_health_port', 'Health port'))}</span><input id="dn-port" type="number" value="80" /></label>
+         <label class="mig-field"><span>${esc(M.t('mig_dns_health_path', 'Health path'))}</span><input id="dn-path" value="/" /></label>
+         <label class="mig-field"><span>${esc(M.t('mig_dns_purge', 'Purge URLs (one per line)'))}</span><textarea id="dn-purge" rows="2"></textarea></label>`
+      : `<label class="mig-field"><span>${esc(M.t('mig_rollback_reason', 'Reason for rollback'))}</span><input id="dn-reason" maxlength="500" /></label>
+         <label class="mig-confirm"><input type="checkbox" id="dn-stopped" /> ${esc(M.t('mig_dns_source_stopped', 'The source service was stopped during the cutover'))}</label>`;
+    const title = isCut ? M.t('mig_dns_cutover_title', 'Cut over DNS') : M.t('mig_dns_rollback_title', 'Roll back DNS');
+    const runLabel = isCut ? M.t('mig_dns_apply', 'Apply cutover') : M.t('mig_dns_restore', 'Restore DNS');
+    root.insertAdjacentHTML('beforeend', `<div id="migDNS">
+      <div class="mig-drawer-backdrop" onclick="Migrations.closeDNS()"></div>
+      <aside class="mig-drawer" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+        <header class="mig-item-head"><strong>${esc(title)}</strong>
+          <button class="btn btn-sm btn-ghost" onclick="Migrations.closeDNS()">${esc(M.t('mig_sync_close', 'Close'))}</button></header>
+        <label class="mig-field"><span>${esc(M.t('mig_dns_account', 'Cloudflare account'))}</span><select id="dn-account">${accounts}</select></label>
+        <div class="mig-fields">${fields}</div>
+        <label class="mig-confirm"><input type="checkbox" id="dn-confirm" onchange="Migrations.dnsConfirmChanged()" /> ${esc(M.t('mig_dns_confirm', 'I have reviewed the preview and confirm this DNS change.'))}</label>
+        <div class="mig-actions">
+          <button class="btn btn-sm" onclick="Migrations.dnsRun(true)">${esc(M.t('mig_sync_dry', 'Dry run'))}</button>
+          <button class="btn btn-sm btn-primary" id="dn-run" disabled onclick="Migrations.dnsRun(false)">${esc(runLabel)}</button>
+        </div>
+        <div id="dn-out" class="mig-sync-out" aria-live="polite">${esc(M.t('mig_dns_no_plan', 'No preview yet.'))}</div>
+      </aside></div>`);
+  }
+
+  M.closeDNS = function () { const d = document.getElementById('migDNS'); if (d) d.remove(); dns.itemId = null; };
+  M.dnsConfirmChanged = function () { const b = document.getElementById('dn-run'); if (b) b.disabled = !document.getElementById('dn-confirm').checked; };
+
+  function dnsPreviewText(plan) {
+    const st = (x) => `${x.type} ${x.content} · TTL ${x.ttl} · proxied ${x.proxied === true ? 'on' : x.proxied === false ? 'off' : 'n/a'}`;
+    const lines = [`${M.t('mig_dns_current', 'Current record')}: ${st(plan.current)}`, `${M.t('mig_dns_next', 'New record')}: ${st(plan.next)}`];
+    if (plan.health) lines.push(`${M.t('mig_dns_health', 'Target health')}: TCP ${plan.health.tcp_ok ? 'ok' : 'failed'}, HTTP ${plan.health.http_status || '-'}`);
+    if (plan.blockers && plan.blockers.length) lines.push('', ...plan.blockers.map((b) => '• ' + M.blockerText(b)));
+    return lines.join('\n');
+  }
+
+  M.dnsRun = async function (dryRun) {
+    const out = document.getElementById('dn-out');
+    if (!out || dns.itemId === null) return;
+    if (!dryRun && !document.getElementById('dn-confirm').checked) return;
+    const account = parseInt(document.getElementById('dn-account').value, 10) || 0;
+    let url; let body;
+    if (dns.mode === 'cutover') {
+      url = '/api/migration/items/' + dns.itemId + '/cutover-dns';
+      body = {
+        cloudflare_account_id: account,
+        new_content: document.getElementById('dn-content').value.trim(),
+        health_port: parseInt(document.getElementById('dn-port').value, 10) || 80,
+        health_path: document.getElementById('dn-path').value.trim() || '/',
+        purge_urls: document.getElementById('dn-purge').value.split('\n').map((x) => x.trim()).filter(Boolean),
+        dry_run: dryRun, approve: !dryRun,
+      };
+    } else {
+      url = '/api/migration/items/' + dns.itemId + '/rollback';
+      body = { cloudflare_account_id: account, reason: document.getElementById('dn-reason').value.trim(),
+        source_stopped: document.getElementById('dn-stopped').checked, dry_run: dryRun, approve: !dryRun };
+    }
+    const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const blockers = data.plan && data.plan.blockers ? '\n' + data.plan.blockers.map((b) => '• ' + M.blockerText(b)).join('\n') : '';
+      out.textContent = M.blockerText(data.error || M.t('mig_failed', 'Could not complete the action')) + blockers;
+      return;
+    }
+    if (dns.mode === 'cutover' && dryRun && data.plan) { out.textContent = dnsPreviewText(data.plan); return; }
+    if (dns.mode === 'rollback' && dryRun) {
+      const restore = data.restore_to ? `${M.t('mig_dns_next', 'New record')}: ${data.restore_to.type} ${data.restore_to.content}` : '';
+      out.textContent = [restore, ...(data.checklist || []).map((c) => '• ' + c)].filter(Boolean).join('\n');
+      return;
+    }
+    out.textContent = [M.t('mig_dns_done', 'Done'), ...(data.checklist || []).map((c) => '• ' + c)].join('\n');
+  };
 
   M.init = function () { /* the board loads when its nav item is opened */ };
 })();

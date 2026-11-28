@@ -4037,6 +4037,10 @@ body.side-panel-collapsed .side-panel-collapse-btn .icon { transform: rotate(180
         <span id="inspectionPausedBadge" style="display: none; align-items: center; gap: 6px; padding: 4px 10px; border-radius: var(--radius-sm); background: var(--warning-soft); border: 1px solid var(--warning-border); color: var(--warning); font-size: var(--fs-xs); font-weight: 500; cursor: pointer;" onclick="openSettingsModal('general')" title="Background Inspection is paused. Click to open Settings.">
           <svg class="icon icon-sm"><use href="#i-pause"/></svg> <span data-i18n="inspection_paused_badge">Background Inspection Paused</span>
         </span>
+        <select id="hostGroupBySelect" onchange="setHostGroupBy(this.value)" style="width: auto;" aria-label="Group by">
+          <option value="group" data-i18n="group_by_groups">Host groups</option>
+          <option value="location" data-i18n="group_by_location">By Provider / Location</option>
+        </select>
         <select id="providerFilterSelect" onchange="onSearchFilterChange()" style="width: auto;" aria-label="Provider">
           <option value="all" data-i18n="filter_all_providers">All Providers</option>
           <option value="on-prem" data-i18n="provider_on_prem">On-Prem</option>

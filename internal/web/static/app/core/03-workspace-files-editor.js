@@ -90,7 +90,7 @@ async function openHostDetail(id) {
   const sub = document.getElementById('detailHostSubtitle');
   if (sub) {
     const extra = S.currentHost.os_info ? ' • ' + escapeHtml(S.currentHost.os_info) : '';
-    sub.innerHTML = hostIpCopyHtml(S.currentHost.host) + extra;
+    sub.innerHTML = hostIpCopyHtml(S.currentHost.host) + extra + ' ' + hostLocationDetailHtml(S.currentHost);
   }
   const badge = document.getElementById('detailHostBadge');
   badge.className = 'badge badge-' + S.currentHost.status;

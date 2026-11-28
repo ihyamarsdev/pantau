@@ -111,7 +111,34 @@ function deleteHostGroup(name, ev) {
   deleteSelectedHosts(hosts, t('confirm_delete_group_title', 'Delete group "{name}" and its {n} hosts?').replace('{name}', name).replace('{n}', hosts.length));
 }
 
+// hostGroupBy is "group" (the Host Group field, the default) or "location" (provider and region).
+S.hostGroupBy = S.hostGroupBy || 'group';
+
+function setHostGroupBy(mode) {
+  S.hostGroupBy = mode === 'location' ? 'location' : 'group';
+  renderHosts();
+}
+
+function groupByLocation(hosts) {
+  const map = new Map();
+  hosts.forEach(h => {
+    const provider = h.provider || 'on-prem';
+    const region = (h.region || '').trim();
+    const key = provider + '|' + region;
+    if (!map.has(key)) map.set(key, { provider, region, hosts: [] });
+    map.get(key).hosts.push(h);
+  });
+  const entries = Array.from(map.values()).sort((a, b) => hostProviderLabel(a.provider).localeCompare(hostProviderLabel(b.provider)) || a.region.localeCompare(b.region));
+  return entries.map(e => ({
+    key: 'loc:' + e.provider + '|' + e.region,
+    name: hostProviderLabel(e.provider) + (e.region ? ' • ' + e.region : ''),
+    hosts: e.hosts,
+    isUngrouped: false,
+  }));
+}
+
 function groupHosts(hosts) {
+  if (S.hostGroupBy === 'location') return groupByLocation(hosts);
   const groupsMap = new Map();
   const ungrouped = [];
   hosts.forEach(h => {
@@ -1270,6 +1297,16 @@ function hostProviderLabel(provider) {
   if (!provider || provider === 'on-prem') return t('provider_on_prem', 'On-Prem');
   if (provider === 'other') return t('provider_other', 'Other');
   return HOST_PROVIDER_LABELS[provider] || provider;
+}
+
+// hostLocationDetailHtml is the full location line of a host: provider and region, environment, instance and a warning
+// when the linked cloud account was deleted.
+function hostLocationDetailHtml(h) {
+  const parts = [hostLocationBadgeHtml(h)];
+  if (h.environment) parts.push(`<span class="badge">${escapeHtml(t('host_env_label', 'Env'))}: ${escapeHtml(h.environment)}</span>`);
+  if (h.instance_id) parts.push(`<span class="mig-sub" style="font-family: var(--font-mono);">${escapeHtml(t('host_instance_label', 'Instance'))}: ${escapeHtml(h.instance_id)}</span>`);
+  if (h.missing_cloud_account) parts.push(`<span class="badge badge-down">${escapeHtml(t('host_missing_account', 'The linked cloud account was deleted'))}</span>`);
+  return parts.join(' ');
 }
 
 // hostLocationBadgeHtml shows "GCP • asia-southeast2", "AWS • ap-southeast-3" or "On-Prem" on a Host card or row.
