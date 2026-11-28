@@ -729,8 +729,8 @@ async function renderKubeManifestsTab() {
   if (!content) return;
   content.innerHTML = `<div class="kube-manifests-wrap">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;gap:8px;flex-wrap:wrap;">
-      <h3 style="margin:0;font-size:var(--fs-md);">${esc(t('kube_manifests_title', 'Kubernetes Manifests'))}</h3>
-      <button class="btn btn-primary btn-sm" id="btnNewKubeManifest" onclick="openKubeManifestModal()">+ ${esc(t('kube_manifests_new', 'New Manifest'))}</button>
+      <h3 style="margin:0;font-size:var(--fs-md);">${escapeHtml(t('kube_manifests_title', 'Kubernetes Manifests'))}</h3>
+      <button class="btn btn-primary btn-sm" id="btnNewKubeManifest" onclick="openKubeManifestModal()">+ ${escapeHtml(t('kube_manifests_new', 'New Manifest'))}</button>
     </div>
     <div id="kubeManifestsList" style="margin-bottom:16px;"></div>
     <div id="kubeManifestExecPanel"></div>
@@ -746,20 +746,20 @@ async function loadKubeManifestsList() {
     const data = await res.json();
     _kubeManifestsCache = Array.isArray(data) ? data : [];
     if (!_kubeManifestsCache.length) {
-      listEl.innerHTML = `<div class="card" style="padding:16px;color:var(--text-muted);">${esc(t('kube_manifests_empty', 'No manifests saved yet.'))}</div>`;
+      listEl.innerHTML = `<div class="card" style="padding:16px;color:var(--text-muted);">${escapeHtml(t('kube_manifests_empty', 'No manifests saved yet.'))}</div>`;
       return;
     }
     listEl.innerHTML = `<table class="table">
       <thead><tr>
-        <th>Name</th><th>${esc(t('kube_manifest_engine', 'Engine'))}</th>
-        <th>${esc(t('kube_manifest_source', 'Source'))}</th><th>Last Run</th><th></th>
+        <th>Name</th><th>${escapeHtml(t('kube_manifest_engine', 'Engine'))}</th>
+        <th>${escapeHtml(t('kube_manifest_source', 'Source'))}</th><th>Last Run</th><th></th>
       </tr></thead>
       <tbody>${_kubeManifestsCache.map(m => {
         const badge = m.engine === 'helm' ? 'Helm' : (m.engine === 'kustomize' ? 'Kustomize' : 'YAML');
         const src = m.source_type === 'git' ? 'Git' : 'Inline';
-        const last = m.last_run_status ? `${esc(m.last_run_action || '')} (${esc(m.last_run_status)})` : '—';
+        const last = m.last_run_status ? `${escapeHtml(m.last_run_action || '')} (${escapeHtml(m.last_run_status)})` : '—';
         return `<tr data-manifest-id="${m.id}" style="cursor:pointer;" onclick="selectKubeManifest(${m.id})">
-          <td><strong>${esc(m.name)}</strong><div style="font-size:var(--fs-xs);color:var(--text-muted);">${esc(m.description || '')}</div></td>
+          <td><strong>${escapeHtml(m.name)}</strong><div style="font-size:var(--fs-xs);color:var(--text-muted);">${escapeHtml(m.description || '')}</div></td>
           <td><span class="badge">${badge}</span></td>
           <td><span class="badge">${src}</span></td>
           <td>${last}</td>
@@ -774,7 +774,7 @@ async function loadKubeManifestsList() {
       selectKubeManifest(_kubeManifestSelectedId);
     }
   } catch (e) {
-    listEl.innerHTML = `<div class="card" style="padding:12px;color:var(--danger);">${esc(String(e))}</div>`;
+    listEl.innerHTML = `<div class="card" style="padding:12px;color:var(--danger);">${escapeHtml(String(e))}</div>`;
   }
 }
 
@@ -792,21 +792,21 @@ async function selectKubeManifest(id) {
   } catch (_) {}
 
   const clusterOpts = clusters.map(c =>
-    `<option value="${c.id}" data-mode="${esc(c.kube_mode || 'full')}" ${c.id === m.default_cluster_id ? 'selected' : ''}>${esc(c.name)} [${esc((c.provider || 'generic').toUpperCase())}] (${esc(c.kube_mode || 'full')})</option>`
+    `<option value="${c.id}" data-mode="${escapeHtml(c.kube_mode || 'full')}" ${c.id === m.default_cluster_id ? 'selected' : ''}>${escapeHtml(c.name)} [${escapeHtml((c.provider || 'generic').toUpperCase())}] (${escapeHtml(c.kube_mode || 'full')})</option>`
   ).join('');
 
   panel.innerHTML = `<div class="card" style="padding:14px;">
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
-      <strong>${esc(m.name)}</strong>
+      <strong>${escapeHtml(m.name)}</strong>
       <select id="kmTargetCluster" class="form-input" style="max-width:280px;" onchange="onKmClusterChange()">
         <option value="0">-- Select Target Cluster --</option>
         ${clusterOpts}
       </select>
-      <input id="kmTargetNamespace" class="form-input" style="max-width:180px;" placeholder="Namespace" value="${esc(m.default_namespace || 'default')}" />
-      <button class="btn btn-sm" id="btnKmRender" onclick="execKubeManifest(${m.id}, 'render')">${esc(t('kube_manifest_render', '1. Render Preview'))}</button>
-      <button class="btn btn-sm" id="btnKmDryRun" onclick="execKubeManifest(${m.id}, 'dry-run')">${esc(t('kube_manifest_dry_run', '2. Dry-Run / Diff'))}</button>
-      <button class="btn btn-primary btn-sm" id="btnKmApply" onclick="execKubeManifest(${m.id}, 'apply')">${esc(t('kube_manifest_apply', '3. Apply'))}</button>
-      ${m.engine === 'helm' ? `<button class="btn btn-sm" id="btnKmHistory" onclick="loadHelmHistory(${m.id})">${esc(t('kube_manifest_history', 'History / Rollback'))}</button>` : ''}
+      <input id="kmTargetNamespace" class="form-input" style="max-width:180px;" placeholder="Namespace" value="${escapeHtml(m.default_namespace || 'default')}" />
+      <button class="btn btn-sm" id="btnKmRender" onclick="execKubeManifest(${m.id}, 'render')">${escapeHtml(t('kube_manifest_render', '1. Render Preview'))}</button>
+      <button class="btn btn-sm" id="btnKmDryRun" onclick="execKubeManifest(${m.id}, 'dry-run')">${escapeHtml(t('kube_manifest_dry_run', '2. Dry-Run / Diff'))}</button>
+      <button class="btn btn-primary btn-sm" id="btnKmApply" onclick="execKubeManifest(${m.id}, 'apply')">${escapeHtml(t('kube_manifest_apply', '3. Apply'))}</button>
+      ${m.engine === 'helm' ? `<button class="btn btn-sm" id="btnKmHistory" onclick="loadHelmHistory(${m.id})">${escapeHtml(t('kube_manifest_history', 'History / Rollback'))}</button>` : ''}
     </div>
     <pre id="kmExecOutput" style="max-height:360px;overflow:auto;background:var(--bg-secondary);padding:10px;border-radius:6px;font-size:12px;margin:0;"></pre>
   </div>`;
@@ -884,21 +884,21 @@ function openKubeManifestModal(id) {
   const files = existing?.files || { 'manifest.yaml': '' };
   const firstKey = Object.keys(files)[0] || 'manifest.yaml';
   overlay.innerHTML = `<div class="card" style="width:min(760px,95vw);max-height:90vh;overflow:auto;padding:18px;">
-    <h3 style="margin-top:0;">${existing ? 'Edit Manifest' : esc(t('kube_manifests_new', 'New Manifest'))}</h3>
+    <h3 style="margin-top:0;">${existing ? 'Edit Manifest' : escapeHtml(t('kube_manifests_new', 'New Manifest'))}</h3>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px;">
-      <input id="kmName" class="form-input" placeholder="Name" value="${esc(existing?.name || '')}" />
+      <input id="kmName" class="form-input" placeholder="Name" value="${escapeHtml(existing?.name || '')}" />
       <select id="kmEngine" class="form-input">
         <option value="raw" ${existing?.engine === 'raw' ? 'selected' : ''}>Original YAML</option>
         <option value="kustomize" ${existing?.engine === 'kustomize' ? 'selected' : ''}>Kustomize</option>
         <option value="helm" ${existing?.engine === 'helm' ? 'selected' : ''}>Helm</option>
       </select>
-      <input id="kmRelease" class="form-input" placeholder="Helm Release Name (if Helm)" value="${esc(existing?.helm_release_name || '')}" />
-      <input id="kmChart" class="form-input" placeholder="Helm Chart / oci:// (if Helm)" value="${esc(existing?.helm_chart || '')}" />
-      <input id="kmRepoUrl" class="form-input" placeholder="Helm Repo URL (optional)" value="${esc(existing?.helm_repo_url || '')}" />
-      <input id="kmNamespace" class="form-input" placeholder="Default Namespace" value="${esc(existing?.default_namespace || 'default')}" />
+      <input id="kmRelease" class="form-input" placeholder="Helm Release Name (if Helm)" value="${escapeHtml(existing?.helm_release_name || '')}" />
+      <input id="kmChart" class="form-input" placeholder="Helm Chart / oci:// (if Helm)" value="${escapeHtml(existing?.helm_chart || '')}" />
+      <input id="kmRepoUrl" class="form-input" placeholder="Helm Repo URL (optional)" value="${escapeHtml(existing?.helm_repo_url || '')}" />
+      <input id="kmNamespace" class="form-input" placeholder="Default Namespace" value="${escapeHtml(existing?.default_namespace || 'default')}" />
     </div>
-    <input id="kmFileKey" class="form-input" style="margin-bottom:8px;" placeholder="Filename (e.g. manifest.yaml, kustomization.yaml, values.yaml)" value="${esc(firstKey)}" />
-    <textarea id="kmFileContent" class="form-input" style="width:100%;height:220px;font-family:monospace;">${esc(files[firstKey] || '')}</textarea>
+    <input id="kmFileKey" class="form-input" style="margin-bottom:8px;" placeholder="Filename (e.g. manifest.yaml, kustomization.yaml, values.yaml)" value="${escapeHtml(firstKey)}" />
+    <textarea id="kmFileContent" class="form-input" style="width:100%;height:220px;font-family:monospace;">${escapeHtml(files[firstKey] || '')}</textarea>
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
       <button class="btn" onclick="document.getElementById('kubeManifestModal')?.remove()">Cancel</button>
       <button class="btn btn-primary" id="btnSaveKubeManifest" onclick="saveKubeManifest(${existing ? existing.id : 0})">Save</button>
