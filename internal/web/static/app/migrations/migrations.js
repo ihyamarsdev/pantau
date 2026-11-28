@@ -27,6 +27,17 @@
       mig_status: 'Status', mig_no_wave_selected: 'Select a wave to see its items.', mig_area: 'Area',
       stage_planned: 'Planned', stage_provisioned: 'Provisioned', stage_synced: 'Synced', stage_verified: 'Verified',
       stage_cutover: 'Cutover', stage_decommissioned: 'Decommissioned', stage_rolled_back: 'Rolled Back',
+      mig_sync: 'Sync data', mig_sync_title: 'Sync data', mig_sync_mode: 'Mode', mig_sync_dry: 'Dry run',
+      mig_sync_run: 'Run sync', mig_sync_confirm: 'I have reviewed the dry run and confirm this copy. It replaces the target data.',
+      mig_sync_close: 'Close', mig_sync_password_note: 'Passwords are used for this run only. They are not stored or logged.',
+      mig_sync_progress: 'Bytes moved', mig_sync_done: 'Sync finished', mig_sync_failed: 'Sync failed',
+      mig_sync_report: 'Report', mig_sync_db_engine: 'Engine', mig_sync_db_name: 'Database', mig_sync_password: 'Password',
+      mig_sync_host: 'Host', mig_sync_port: 'Port', mig_sync_user: 'User', mig_sync_src_volume: 'Source volume',
+      mig_sync_dst_volume: 'Target volume', mig_sync_image: 'Helper image', mig_sync_src_account: 'Source account (GCP)',
+      mig_sync_dst_account: 'Target account (AWS)', mig_sync_src_bucket: 'Source bucket', mig_sync_src_prefix: 'Source prefix',
+      mig_sync_dst_bucket: 'Target bucket', mig_sync_dst_prefix: 'Target prefix', mig_sync_src_path: 'Source path',
+      mig_sync_dst_path: 'Target path', mig_sync_none_accounts: 'No matching cloud account is registered yet.',
+      mig_sync_running: 'A sync is already running for this item.',
     },
     id: {
       mig_nav: 'Migrasi', mig_title: 'Gelombang migrasi', mig_new_wave: 'Gelombang baru', mig_name: 'Nama', mig_desc: 'Deskripsi',
@@ -46,6 +57,17 @@
       mig_status: 'Status', mig_no_wave_selected: 'Pilih gelombang untuk melihat itemnya.', mig_area: 'Area',
       stage_planned: 'Direncanakan', stage_provisioned: 'Disediakan', stage_synced: 'Disinkronkan', stage_verified: 'Diverifikasi',
       stage_cutover: 'Cutover', stage_decommissioned: 'Dinonaktifkan', stage_rolled_back: 'Dikembalikan',
+      mig_sync: 'Sinkronkan data', mig_sync_title: 'Sinkronkan data', mig_sync_mode: 'Mode', mig_sync_dry: 'Simulasi',
+      mig_sync_run: 'Jalankan sinkronisasi', mig_sync_confirm: 'Saya sudah meninjau simulasi dan mengonfirmasi penyalinan ini. Data target akan diganti.',
+      mig_sync_close: 'Tutup', mig_sync_password_note: 'Password hanya dipakai untuk eksekusi ini. Tidak disimpan atau dicatat.',
+      mig_sync_progress: 'Byte dipindahkan', mig_sync_done: 'Sinkronisasi selesai', mig_sync_failed: 'Sinkronisasi gagal',
+      mig_sync_report: 'Laporan', mig_sync_db_engine: 'Engine', mig_sync_db_name: 'Database', mig_sync_password: 'Password',
+      mig_sync_host: 'Host', mig_sync_port: 'Port', mig_sync_user: 'User', mig_sync_src_volume: 'Volume sumber',
+      mig_sync_dst_volume: 'Volume target', mig_sync_image: 'Image pembantu', mig_sync_src_account: 'Akun sumber (GCP)',
+      mig_sync_dst_account: 'Akun target (AWS)', mig_sync_src_bucket: 'Bucket sumber', mig_sync_src_prefix: 'Prefix sumber',
+      mig_sync_dst_bucket: 'Bucket target', mig_sync_dst_prefix: 'Prefix target', mig_sync_src_path: 'Path sumber',
+      mig_sync_dst_path: 'Path target', mig_sync_none_accounts: 'Belum ada akun cloud yang sesuai terdaftar.',
+      mig_sync_running: 'Sinkronisasi untuk item ini sedang berjalan.',
     },
   };
   if (typeof I18N !== 'undefined') {
@@ -125,6 +147,7 @@
           <input type="text" id="mig-rb-${it.id}" maxlength="500" placeholder="${esc(M.t('mig_rollback_reason', 'Reason for rollback'))}" aria-label="${esc(M.t('mig_rollback_reason', 'Reason for rollback'))}" />
           <button class="btn btn-sm btn-danger" onclick="Migrations.rollback(${it.id})" ${it.status === 'decommissioned' ? 'disabled' : ''}>${esc(M.t('mig_rollback', 'Rollback'))}</button>
         </span>
+        <button class="btn btn-sm" onclick="Migrations.openSync(${it.id})">${esc(M.t('mig_sync', 'Sync data'))}</button>
         <button class="btn btn-sm btn-ghost" onclick="Migrations.askAgent(${it.id})">${esc(M.t('mig_ask_agent', 'Ask Agent'))}</button>
       </div>
       ${noticeHtml}
@@ -289,6 +312,154 @@
     if (!it || !window.AG) return;
     AG.ask(M.t('mig_ask_text', 'Check the parity of migration item {id} ({title}) and tell me what blocks the move to the next stage.', { id: it.id, title: it.title }));
   };
+
+
+  /* ---------- Sync data drawer (Milestone 3.1). Dry run first; an execution needs the confirm box. ---------- */
+  const SYNC_MODES = { host: ['files'], database: ['db_stream'], storage: ['docker_volume', 'object_storage'] };
+  const drawer = { itemId: null, kind: null, mode: null, accounts: [] };
+
+  M.openSync = async function (itemId) {
+    const it = state.items.find((x) => x.id === itemId);
+    if (!it) return;
+    drawer.itemId = itemId; drawer.kind = it.kind; drawer.mode = (SYNC_MODES[it.kind] || [])[0] || null;
+    const acc = await api('GET', '/api/terraform/cloud-accounts');
+    drawer.accounts = acc.ok && acc.data && Array.isArray(acc.data.accounts) ? acc.data.accounts : [];
+    renderSync();
+  };
+
+  function syncFieldsHtml(mode) {
+    const f = (id, label, type, value, extra) => `<label class="mig-field"><span>${esc(label)}</span><input id="${id}" type="${type || 'text'}" value="${esc(value || '')}" ${extra || ''} /></label>`;
+    const endpoint = (side) => `<fieldset class="mig-endpoint"><legend>${esc(side === 'source' ? M.t('mig_source_side', 'Source (GCP)') : M.t('mig_target_side', 'Target (AWS)'))}</legend>
+      ${f('sy-' + side + '-host', M.t('mig_sync_host', 'Host'), 'text', '127.0.0.1')}
+      ${f('sy-' + side + '-port', M.t('mig_sync_port', 'Port'), 'number', '5432')}
+      ${f('sy-' + side + '-user', M.t('mig_sync_user', 'User'), 'text', '')}
+      ${f('sy-' + side + '-pw', M.t('mig_sync_password', 'Password'), 'password', '', 'autocomplete="new-password"')}
+    </fieldset>`;
+    if (mode === 'db_stream') {
+      return `<label class="mig-field"><span>${esc(M.t('mig_sync_db_engine', 'Engine'))}</span><select id="sy-engine"><option value="postgres">PostgreSQL</option><option value="mysql">MySQL / MariaDB</option></select></label>
+        ${f('sy-db', M.t('mig_sync_db_name', 'Database'), 'text', '')}${endpoint('source')}${endpoint('target')}
+        <p class="form-hint">${esc(M.t('mig_sync_password_note', 'Passwords are used for this run only.'))}</p>`;
+    }
+    if (mode === 'docker_volume') {
+      return f('sy-svol', M.t('mig_sync_src_volume', 'Source volume'), 'text', '') + f('sy-dvol', M.t('mig_sync_dst_volume', 'Target volume'), 'text', '')
+        + f('sy-image', M.t('mig_sync_image', 'Helper image'), 'text', 'alpine:3.20');
+    }
+    if (mode === 'object_storage') {
+      const opts = (provider) => drawer.accounts.filter((a) => a.provider === provider).map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join('');
+      return `<label class="mig-field"><span>${esc(M.t('mig_sync_src_account', 'Source account (GCP)'))}</span><select id="sy-srcacct">${opts('gcp')}</select></label>
+        <label class="mig-field"><span>${esc(M.t('mig_sync_dst_account', 'Target account (AWS)'))}</span><select id="sy-dstacct">${opts('aws')}</select></label>
+        ${f('sy-srcbucket', M.t('mig_sync_src_bucket', 'Source bucket'), 'text', '')}${f('sy-srcprefix', M.t('mig_sync_src_prefix', 'Source prefix'), 'text', '')}
+        ${f('sy-dstbucket', M.t('mig_sync_dst_bucket', 'Target bucket'), 'text', '')}${f('sy-dstprefix', M.t('mig_sync_dst_prefix', 'Target prefix'), 'text', '')}`;
+    }
+    if (mode === 'files') {
+      return f('sy-srcpath', M.t('mig_sync_src_path', 'Source path'), 'text', '/srv/app/') + f('sy-dstpath', M.t('mig_sync_dst_path', 'Target path'), 'text', '/srv/app/');
+    }
+    return '';
+  }
+
+  function renderSync() {
+    const root = document.getElementById('sectionMigrations');
+    if (!root || drawer.itemId === null) return;
+    const modes = SYNC_MODES[drawer.kind] || [];
+    const modeSel = modes.length > 1
+      ? `<label class="mig-field"><span>${esc(M.t('mig_sync_mode', 'Mode'))}</span><select id="sy-mode" onchange="Migrations.syncModeChanged(this.value)">${modes.map((m) => `<option value="${m}" ${m === drawer.mode ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select></label>`
+      : `<p class="mig-sub">${esc(drawer.mode || '')}</p>`;
+    const noAcc = drawer.mode === 'object_storage' && !drawer.accounts.some((a) => a.provider === 'gcp' || a.provider === 'aws')
+      ? `<p class="form-hint">${esc(M.t('mig_sync_none_accounts', 'No matching cloud account is registered yet.'))}</p>` : '';
+    const html = `<div class="mig-drawer-backdrop" onclick="Migrations.closeSync()"></div>
+      <aside class="mig-drawer" role="dialog" aria-modal="true" aria-label="${esc(M.t('mig_sync_title', 'Sync data'))}">
+        <header class="mig-item-head"><strong>${esc(M.t('mig_sync_title', 'Sync data'))}</strong>
+          <button class="btn btn-sm btn-ghost" onclick="Migrations.closeSync()">${esc(M.t('mig_sync_close', 'Close'))}</button></header>
+        ${modeSel}${noAcc}
+        <div class="mig-fields">${syncFieldsHtml(drawer.mode)}</div>
+        <label class="mig-confirm"><input type="checkbox" id="sy-confirm" onchange="Migrations.syncConfirmChanged()" /> ${esc(M.t('mig_sync_confirm', 'I confirm this copy.'))}</label>
+        <div class="mig-actions">
+          <button class="btn btn-sm" onclick="Migrations.syncRun(true)">${esc(M.t('mig_sync_dry', 'Dry run'))}</button>
+          <button class="btn btn-sm btn-primary" id="sy-run" disabled onclick="Migrations.syncRun(false)">${esc(M.t('mig_sync_run', 'Run sync'))}</button>
+        </div>
+        <div id="sy-out" class="mig-sync-out" aria-live="polite"></div>
+      </aside>`;
+    root.insertAdjacentHTML('beforeend', `<div id="migDrawer">${html}</div>`);
+  }
+
+  M.syncModeChanged = function (mode) { drawer.mode = mode; M.closeSync(true); renderSync(); };
+  M.syncConfirmChanged = function () { const b = document.getElementById('sy-run'); if (b) b.disabled = !document.getElementById('sy-confirm').checked; };
+  M.closeSync = function (keepDrawerState) {
+    const d = document.getElementById('migDrawer'); if (d) d.remove();
+    if (!keepDrawerState) drawer.itemId = null;
+  };
+
+  function val(id) { const el = document.getElementById(id); return el ? el.value.trim() : ''; }
+  function endpointVal(side) {
+    return { host: val('sy-' + side + '-host'), port: parseInt(val('sy-' + side + '-port'), 10) || 0, user: val('sy-' + side + '-user'), password: document.getElementById('sy-' + side + '-pw').value };
+  }
+
+  function buildSyncBody(dryRun) {
+    const body = { mode: drawer.mode, dry_run: dryRun, approve: !dryRun };
+    if (drawer.mode === 'db_stream') {
+      body.db = { engine: val('sy-engine'), database: val('sy-db'), source: endpointVal('source'), target: endpointVal('target') };
+    } else if (drawer.mode === 'docker_volume') {
+      body.volume = { source_volume: val('sy-svol'), target_volume: val('sy-dvol'), image: val('sy-image') };
+    } else if (drawer.mode === 'object_storage') {
+      body.objects = { source_account_id: parseInt(val('sy-srcacct'), 10) || 0, target_account_id: parseInt(val('sy-dstacct'), 10) || 0,
+        source_bucket: val('sy-srcbucket'), source_prefix: val('sy-srcprefix'), target_bucket: val('sy-dstbucket'), target_prefix: val('sy-dstprefix') };
+    } else if (drawer.mode === 'files') {
+      body.files = { source_path: val('sy-srcpath'), dest_path: val('sy-dstpath') };
+    }
+    return body;
+  }
+
+  function clearPasswords() { ['source', 'target'].forEach((s) => { const el = document.getElementById('sy-' + s + '-pw'); if (el) el.value = ''; }); }
+
+  M.syncRun = async function (dryRun) {
+    const out = document.getElementById('sy-out');
+    if (!out || drawer.itemId === null) return;
+    if (!dryRun && !document.getElementById('sy-confirm').checked) return;
+    out.textContent = '';
+    const body = buildSyncBody(dryRun);
+    try {
+      const res = await fetch('/api/migration/items/' + drawer.itemId + '/sync-data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      clearPasswords();
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        out.textContent = (d.error || M.t('mig_sync_failed', 'Sync failed'));
+        return;
+      }
+      if (!(res.headers.get('content-type') || '').startsWith('text/event-stream')) {
+        const d = await res.json();
+        out.textContent = M.t('mig_sync_report', 'Report') + ':\n' + JSON.stringify(d.report, null, 2);
+        return;
+      }
+      await readSyncStream(res, out);
+    } catch (err) {
+      clearPasswords();
+      out.textContent = M.t('mig_sync_failed', 'Sync failed');
+    }
+  };
+
+  // readSyncStream parses the server-sent events of an execution: started, progress, then result or error.
+  async function readSyncStream(res, out) {
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf('\n\n')) >= 0) {
+        const chunk = buf.slice(0, i);
+        buf = buf.slice(i + 2);
+        const ev = /^event: (.+)$/m.exec(chunk), data = /^data: (.+)$/m.exec(chunk);
+        if (!ev || !data) continue;
+        const payload = safeParse(data[1]) || {};
+        if (ev[1] === 'progress') out.textContent = M.t('mig_sync_progress', 'Bytes moved') + ': ' + (payload.bytes || 0);
+        else if (ev[1] === 'result') out.textContent = M.t('mig_sync_done', 'Sync finished') + ':\n' + JSON.stringify(payload.report, null, 2);
+        else if (ev[1] === 'error') out.textContent = M.t('mig_sync_failed', 'Sync failed') + ': ' + (payload.message || '');
+      }
+    }
+    // The board is not re-rendered here: that would close this drawer and drop the result. Close and reopen to refresh items.
+  }
 
   M.init = function () { /* the board loads when its nav item is opened */ };
 })();

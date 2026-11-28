@@ -43,6 +43,8 @@ func (s *Server) handleMigration(w http.ResponseWriter, r *http.Request) {
 		s.handleMigrationVerification(w, r, parts[1])
 	case len(parts) == 3 && parts[0] == "items" && parts[2] == "check-parity":
 		s.handleMigrationCheckParity(w, r, parts[1])
+	case len(parts) == 3 && parts[0] == "items" && parts[2] == "sync-data":
+		s.handleMigrationSyncData(w, r, parts[1])
 	default:
 		http.NotFound(w, r)
 	}

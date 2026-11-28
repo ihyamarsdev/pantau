@@ -38,3 +38,14 @@
 .mig-findings th, .mig-findings td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--card-border); vertical-align: top; overflow-wrap: anywhere; }
 .mig-findings tr.sev-missing td:nth-child(3), .mig-findings tr.sev-underprovisioned td:nth-child(3), .mig-findings tr.sev-drift td:nth-child(3) { color: var(--danger, #b91c1c); font-weight: 600; }
 .mig-findings tr.sev-version_differs td:nth-child(3), .mig-findings tr.sev-unknown td:nth-child(3) { color: var(--warning, #b45309); }
+
+/* Sync data drawer (Milestone 3.1). */
+.mig-drawer-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, .45); z-index: 1000; }
+.mig-drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(520px, 100vw); overflow: auto; background: var(--surface-1, var(--surface-2)); border-left: 1px solid var(--card-border); padding: 16px; z-index: 1001; display: flex; flex-direction: column; gap: 10px; }
+.mig-fields { display: flex; flex-direction: column; gap: 8px; }
+.mig-field { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); }
+.mig-field input, .mig-field select { width: 100%; }
+.mig-endpoint { border: 1px solid var(--card-border); border-radius: var(--radius-sm); padding: 8px; display: grid; grid-template-columns: 1fr 90px; gap: 6px; }
+.mig-endpoint legend { font-size: var(--fs-xs); color: var(--text-muted); }
+.mig-confirm { display: flex; gap: 6px; align-items: flex-start; font-size: var(--fs-sm); }
+.mig-sync-out { white-space: pre-wrap; font-family: var(--font-mono); font-size: var(--fs-xs); background: var(--surface-2); border-radius: var(--radius-sm); padding: 8px; min-height: 40px; }
