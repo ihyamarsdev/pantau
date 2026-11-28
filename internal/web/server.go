@@ -92,8 +92,6 @@ type Server struct {
 	transferMgr       *transfer.Manager
 	cloudVMs          cloudVMCache     // VM discovery results per account and region, 30s TTL (handlers_cloud_discovery.go)
 	cloudVMClient     *cloudinv.Client // test seam; nil uses the public provider endpoints
-	migrationSeam     migrationSeams   // test seam for the sync engine; zero value uses the real hosts and providers
-	migrationRuns     migrationRuns    // one running sync per migration item
 	snapshotMgr       *snapshot.Manager
 	updaterMgr        *updater.Manager
 	netdiagService    *netdiag.Service
@@ -352,8 +350,6 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/app/ansible.css", serveAppBundle("ansible", ".css", "text/css; charset=utf-8"))
 	s.mux.HandleFunc("/app/terraform.css", serveAppBundle("terraform", ".css", "text/css; charset=utf-8"))
 	s.mux.HandleFunc("/app/terraform.js", serveAppBundle("terraform", ".js", "text/javascript; charset=utf-8"))
-	s.mux.HandleFunc("/app/migrations/migrations.js", serveAppBundle("migrations", ".js", "text/javascript; charset=utf-8"))
-	s.mux.HandleFunc("/app/migrations/migrations.css", serveAppBundle("migrations", ".css", "text/css; charset=utf-8"))
 	s.mux.HandleFunc("/app/repos.js", serveAppBundle("repos", ".js", "text/javascript; charset=utf-8"))
 	s.mux.HandleFunc("/app/repos.css", serveAppBundle("repos", ".css", "text/css; charset=utf-8"))
 	s.mux.HandleFunc("/app/firewall.js", serveAppBundle("firewall", ".js", "text/javascript; charset=utf-8"))
@@ -550,7 +546,6 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/api/terraform/varsets", s.authMiddleware(s.handleTerraformVarsets))
 	s.mux.HandleFunc("/api/terraform/varsets/", s.authMiddleware(s.handleTerraformVarsetRoute))
 	s.mux.HandleFunc("/api/cloud-accounts/", s.authMiddleware(s.handleCloudAccountDiscovery))
-	s.mux.HandleFunc("/api/migration/", s.authMiddleware(s.handleMigration))
 	s.mux.HandleFunc("/api/terraform/cloud-accounts", s.authMiddleware(s.handleTerraformCloudAccounts))
 	s.mux.HandleFunc("/api/terraform/cloud-accounts/", s.authMiddleware(s.handleTerraformCloudAccountRoute))
 	s.mux.HandleFunc("/api/terraform/policies", s.authMiddleware(s.handleTerraformPolicies))
@@ -1085,7 +1080,6 @@ func (s *Server) handleHosts(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		s.flagMissingCloudAccounts(hosts)
 		sums, err := s.db.ListSecuritySummaries()
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)

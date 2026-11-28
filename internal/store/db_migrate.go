@@ -695,53 +695,6 @@ func (d *DB) migrate() error {
 	CREATE INDEX IF NOT EXISTS idx_vault_versions_secret ON vault_versions(secret_id);
 	CREATE INDEX IF NOT EXISTS idx_vault_targets_kind ON vault_targets(kind);
 
-	-- Migration waves and items (Milestone 2.1). Deleting a wave cascades to its items; events are an append-only audit trail.
-	CREATE TABLE IF NOT EXISTS migration_waves (
-		id INTEGER PRIMARY KEY AUTOINCREMENT,
-		name TEXT NOT NULL,
-		description TEXT NOT NULL DEFAULT '',
-		source_provider TEXT NOT NULL DEFAULT 'on-prem',
-		target_provider TEXT NOT NULL DEFAULT 'on-prem',
-		scheduled_window TEXT NOT NULL DEFAULT '',
-		status TEXT NOT NULL DEFAULT 'planned',
-		created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-		updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-	);
-	CREATE TABLE IF NOT EXISTS migration_items (
-		id INTEGER PRIMARY KEY AUTOINCREMENT,
-		wave_id INTEGER NOT NULL REFERENCES migration_waves(id) ON DELETE CASCADE,
-		title TEXT NOT NULL,
-		kind TEXT NOT NULL,
-		source_host_id INTEGER NOT NULL DEFAULT 0,
-		target_host_id INTEGER NOT NULL DEFAULT 0,
-		source_ref TEXT NOT NULL DEFAULT '',
-		target_ref TEXT NOT NULL DEFAULT '',
-		terraform_workspace_id INTEGER NOT NULL DEFAULT 0,
-		ansible_playbook_id INTEGER NOT NULL DEFAULT 0,
-		cf_zone_id TEXT NOT NULL DEFAULT '',
-		cf_record_name TEXT NOT NULL DEFAULT '',
-		rollback_plan TEXT NOT NULL DEFAULT '',
-		status TEXT NOT NULL DEFAULT 'planned',
-		last_parity_json TEXT NOT NULL DEFAULT '',
-		last_verify_json TEXT NOT NULL DEFAULT '',
-		created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-		updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-	);
-	CREATE INDEX IF NOT EXISTS idx_migration_items_wave ON migration_items(wave_id);
-	CREATE TABLE IF NOT EXISTS migration_events (
-		id INTEGER PRIMARY KEY AUTOINCREMENT,
-		wave_id INTEGER NOT NULL DEFAULT 0,
-		item_id INTEGER NOT NULL DEFAULT 0,
-		from_status TEXT NOT NULL DEFAULT '',
-		to_status TEXT NOT NULL DEFAULT '',
-		dry_run INTEGER NOT NULL DEFAULT 0,
-		actor TEXT NOT NULL DEFAULT '',
-		summary TEXT NOT NULL DEFAULT '',
-		details_json TEXT NOT NULL DEFAULT '',
-		created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-	);
-	CREATE INDEX IF NOT EXISTS idx_migration_events_item ON migration_events(item_id);
-
 	-- CVE Exposure Radar: derived telemetry, re-derivable by a fresh scan; not in System Snapshot (ADR 0088).
 	CREATE TABLE IF NOT EXISTS exposure_scans (
 		host_id INTEGER PRIMARY KEY REFERENCES hosts(id) ON DELETE CASCADE,

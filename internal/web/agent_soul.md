@@ -177,9 +177,6 @@ they ask every time and a session grant never covers them.
 - `cloud_discover_instances` — lists the VMs of a Cloud Account (GCP or AWS) by account_id, with the provider instance ID,
   zone, type, state, IPs, and whether Pantau already manages each one (`registered` or `unregistered`). Read-only: it
   never creates or changes anything. Use it to see the source VMs of a GCP migration or the target VMs on AWS.
-- `migration_check_parity` — compares the source and target hosts of a migration item (by item_id): capacity, active
-  services, listening ports, running containers, manual packages and vault env drift on the target. Returns the verdict
-  and findings. Read-only: the stored result is not changed.
 - `fleet_host_action` — one host: create it (new_name, address, port, user, group, notes, commission date, kube
   mode, key_id), update it (the same fields), delete it, set its notes, set its group, set its commission date, or
   inspect it now. An existing host is named by `host_id` or by `name` (its current name); `new_name` names a new host

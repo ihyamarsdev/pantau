@@ -342,31 +342,3 @@ func TestGitHubMockSyncAndRestore(t *testing.T) {
 		t.Fatalf("expected restored db2 to not be fresh")
 	}
 }
-
-// Migration waves, items and their audit events survive the encrypted PANTAU_ENC_V1 envelope, not only the JSON payload.
-func TestMigrationWavesSurviveEncryptedSnapshot(t *testing.T) {
-	t.Parallel()
-	payload := &store.SnapshotPayload{
-		Version:         1,
-		MigrationWaves:  []store.MigrationWave{{ID: 1, Name: "Wave 1 - API GCP→AWS", SourceProvider: "gcp", TargetProvider: "aws", Status: "provisioned"}},
-		MigrationItems:  []store.MigrationItem{{ID: 7, WaveID: 1, Title: "api", Kind: "host", TargetRef: "i-0abc", Status: "provisioned", LastVerifyJSON: `{"summary":"ok"}`}},
-		MigrationEvents: []store.MigrationEvent{{ID: 3, WaveID: 1, ItemID: 7, FromStatus: "planned", ToStatus: "provisioned", Actor: "operator", Summary: "target ready"}},
-	}
-	enc, err := snapshot.Encrypt(payload, "correct horse")
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := snapshot.Decrypt(enc, "correct horse")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got.MigrationWaves) != 1 || got.MigrationWaves[0].Name != "Wave 1 - API GCP→AWS" {
-		t.Fatalf("waves = %+v", got.MigrationWaves)
-	}
-	if len(got.MigrationItems) != 1 || got.MigrationItems[0].ID != 7 || got.MigrationItems[0].LastVerifyJSON != `{"summary":"ok"}` {
-		t.Fatalf("items = %+v", got.MigrationItems)
-	}
-	if len(got.MigrationEvents) != 1 || got.MigrationEvents[0].Summary != "target ready" {
-		t.Fatalf("events = %+v", got.MigrationEvents)
-	}
-}

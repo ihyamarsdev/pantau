@@ -252,9 +252,6 @@ type SnapshotPayload struct {
 	TerraformModules       []SnapshotTFModule          `json:"terraform_modules,omitempty"`
 	TerraformStates        []SnapshotTFState           `json:"terraform_states,omitempty"`
 	VPNNetworks            []VPNNetwork                `json:"vpn_networks,omitempty"`
-	MigrationWaves         []MigrationWave             `json:"migration_waves,omitempty"`
-	MigrationItems         []MigrationItem             `json:"migration_items,omitempty"`
-	MigrationEvents        []MigrationEvent            `json:"migration_events,omitempty"`
 	// VaultIncluded marks a snapshot that carries the vault rows together with the master key from
 	// Settings. Older snapshots lack it, and restoring one must not replace the local master key.
 	VaultIncluded bool                   `json:"vault_included,omitempty"`
@@ -729,26 +726,11 @@ func (d *DB) ExportSnapshot() (*SnapshotPayload, error) {
 		return nil, err
 	}
 
-	migWaves, err := d.ListMigrationWaves()
-	if err != nil {
-		return nil, fmt.Errorf("list migration waves: %w", err)
-	}
-	migItems, err := d.ListMigrationItems(0)
-	if err != nil {
-		return nil, fmt.Errorf("list migration items: %w", err)
-	}
-	migEvents, err := d.ListAllMigrationEvents()
-	if err != nil {
-		return nil, fmt.Errorf("list migration events: %w", err)
-	}
 	return &SnapshotPayload{
 		Version:                1,
 		CreatedAt:              time.Now().UTC(),
 		Settings:               settings,
 		Hosts:                  hosts,
-		MigrationWaves:         migWaves,
-		MigrationItems:         migItems,
-		MigrationEvents:        migEvents,
 		DesiredRules:           allRules,
 		TerminalPresets:        allPresets,
 		AgentMemory:            allMemory,
@@ -793,7 +775,6 @@ func (d *DB) ImportSnapshot(payload *SnapshotPayload) error {
 		"ssh_keys", "kube_clusters", "teleport_profiles", "cloudflare_accounts", "s3_accounts",
 		"ansible_runs", "ansible_schedules", "ansible_playbooks", "ansible_assets",
 		"tf_output_links", "tf_runs", "tf_state_versions", "tf_variables", "tf_varset_workspaces", "tf_varsets", "tf_policies", "tf_module_versions", "tf_modules", "tf_workspaces", "tf_cloud_accounts",
-		"migration_events", "migration_items", "migration_waves",
 	}
 	for _, t := range tables {
 		if _, err := tx.Exec("DELETE FROM " + t); err != nil { // #nosec G202 -- t comes from the fixed table list above, never from input
@@ -949,29 +930,6 @@ func (d *DB) ImportSnapshot(payload *SnapshotPayload) error {
 		}
 	}
 
-	for _, w := range payload.MigrationWaves {
-		if _, err := tx.Exec(`INSERT INTO migration_waves (id, name, description, source_provider, target_provider, scheduled_window, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			w.ID, w.Name, w.Description, w.SourceProvider, w.TargetProvider, w.ScheduledWindow, w.Status, w.CreatedAt, w.UpdatedAt); err != nil {
-			return fmt.Errorf("insert migration wave %d: %w", w.ID, err)
-		}
-	}
-	for _, it := range payload.MigrationItems {
-		if _, err := tx.Exec(`INSERT INTO migration_items (id, wave_id, title, kind, source_host_id, target_host_id, source_ref, target_ref,
-			terraform_workspace_id, ansible_playbook_id, cf_zone_id, cf_record_name, rollback_plan, status, last_parity_json, last_verify_json, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			it.ID, it.WaveID, it.Title, it.Kind, it.SourceHostID, it.TargetHostID, it.SourceRef, it.TargetRef,
-			it.TerraformWorkspaceID, it.AnsiblePlaybookID, it.CFZoneID, it.CFRecordName, it.RollbackPlan, it.Status,
-			it.LastParityJSON, it.LastVerifyJSON, it.CreatedAt, it.UpdatedAt); err != nil {
-			return fmt.Errorf("insert migration item %d: %w", it.ID, err)
-		}
-	}
-	for _, ev := range payload.MigrationEvents {
-		if _, err := tx.Exec(`INSERT INTO migration_events (id, wave_id, item_id, from_status, to_status, dry_run, actor, summary, details_json, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			ev.ID, ev.WaveID, ev.ItemID, ev.FromStatus, ev.ToStatus, boolInt(ev.DryRun), ev.Actor, ev.Summary, ev.DetailsJSON, ev.CreatedAt); err != nil {
-			return fmt.Errorf("insert migration event %d: %w", ev.ID, err)
-		}
-	}
 	for _, r := range payload.DesiredRules {
 		enabledInt := 0
 		if r.Enabled {
