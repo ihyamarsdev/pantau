@@ -236,6 +236,7 @@ type SnapshotPayload struct {
 	AgentCustomSkills      []AgentCustomSkill          `json:"agent_custom_skills,omitempty"`
 	SSHKeys                []SnapshotSSHKey            `json:"ssh_keys,omitempty"`
 	KubeClusters           []SnapshotKubeCluster       `json:"kube_clusters,omitempty"`
+	KubeManifests          []KubeManifest              `json:"kube_manifests,omitempty"`
 	TeleportProfiles       []TeleportProfile           `json:"teleport_profiles,omitempty"`
 	CloudflareAccounts     []SnapshotCloudflareAccount `json:"cloudflare_accounts,omitempty"`
 	S3Accounts             []SnapshotS3Account         `json:"s3_accounts,omitempty"`
@@ -442,6 +443,24 @@ func (d *DB) ExportSnapshot() (*SnapshotPayload, error) {
 			allClusters = append(allClusters, snapshotKubeClusterFrom(c))
 		}
 		if err := cRows.Err(); err != nil {
+			return nil, fmt.Errorf("export snapshot: read rows: %w", err)
+		}
+	}
+	var allManifests []KubeManifest
+	kmRows, err := d.Query("SELECT " + kubeManifestColumns + " FROM kube_manifests ORDER BY id ASC")
+	if err != nil {
+		return nil, fmt.Errorf("export snapshot: %w", err)
+	}
+	{
+		defer kmRows.Close()
+		for kmRows.Next() {
+			m, err := scanKubeManifest(kmRows)
+			if err != nil {
+				return nil, fmt.Errorf("export snapshot: %w", err)
+			}
+			allManifests = append(allManifests, m)
+		}
+		if err := kmRows.Err(); err != nil {
 			return nil, fmt.Errorf("export snapshot: read rows: %w", err)
 		}
 	}
@@ -738,6 +757,7 @@ func (d *DB) ExportSnapshot() (*SnapshotPayload, error) {
 		AgentCustomSkills:      allSkills,
 		SSHKeys:                allSSHKeys,
 		KubeClusters:           allClusters,
+		KubeManifests:          allManifests,
 		TeleportProfiles:       allTeleportProfiles,
 		CloudflareAccounts:     allCFAccounts,
 		S3Accounts:             allS3Accounts,
@@ -772,7 +792,7 @@ func (d *DB) ImportSnapshot(payload *SnapshotPayload) error {
 
 	tables := []string{
 		"alerts", "incidents", "actual_items", "desired_rules", "hosts", "vpn_networks", "terminal_presets", "agent_memory", "agent_runbooks", "agent_custom_skills",
-		"ssh_keys", "kube_clusters", "teleport_profiles", "cloudflare_accounts", "s3_accounts",
+		"ssh_keys", "kube_manifest_runs", "kube_manifests", "kube_clusters", "teleport_profiles", "cloudflare_accounts", "s3_accounts",
 		"ansible_runs", "ansible_schedules", "ansible_playbooks", "ansible_assets",
 		"tf_output_links", "tf_runs", "tf_state_versions", "tf_variables", "tf_varset_workspaces", "tf_varsets", "tf_policies", "tf_module_versions", "tf_modules", "tf_workspaces", "tf_cloud_accounts",
 	}
@@ -834,6 +854,22 @@ func (d *DB) ImportSnapshot(payload *SnapshotPayload) error {
 			sourceType, c.TeleportProfileID, c.TeleportKubeName, c.KubeContextName, c.EnvBadge, boolInt(c.IsFavorite), c.LastUsedAt)
 		if err != nil {
 			return fmt.Errorf("insert kube cluster %d: %w", c.ID, err)
+		}
+	}
+	for _, m := range payload.KubeManifests {
+		filesJSON, _, err := encodeManifestFiles(m.Files, m.FilesJSON)
+		if err != nil {
+			return fmt.Errorf("encode kube manifest %d files: %w", m.ID, err)
+		}
+		_, err = tx.Exec(`INSERT INTO kube_manifests (id, name, description, engine, source_type, files_json,
+			git_repo_id, git_path, helm_chart, helm_repo_url, helm_version, helm_release_name,
+			default_cluster_id, default_namespace, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			m.ID, m.Name, m.Description, m.Engine, m.SourceType, filesJSON,
+			m.GitRepoID, m.GitPath, m.HelmChart, m.HelmRepoURL, m.HelmVersion, m.HelmReleaseName,
+			m.DefaultClusterID, m.DefaultNamespace, m.CreatedAt, m.UpdatedAt)
+		if err != nil {
+			return fmt.Errorf("insert kube manifest %d: %w", m.ID, err)
 		}
 	}
 	for _, a := range payload.CloudflareAccounts {

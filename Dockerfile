@@ -72,11 +72,24 @@ RUN apk --no-cache add ca-certificates curl tar \
       && tar -xzf "netbird_${NETBIRD_VERSION}_linux_${TARGETARCH}.tar.gz" -C /vpn netbird; \
     fi
 
+FROM alpine:latest AS helm
+ARG TARGETARCH
+ARG HELM_VERSION=v3.17.3
+RUN apk --no-cache add ca-certificates tar \
+ && cd /tmp \
+ && wget -q "https://get.helm.sh/helm-${HELM_VERSION}-linux-${TARGETARCH}.tar.gz" \
+ && wget -q "https://get.helm.sh/helm-${HELM_VERSION}-linux-${TARGETARCH}.tar.gz.sha256sum" \
+ && sha256sum -c "helm-${HELM_VERSION}-linux-${TARGETARCH}.tar.gz.sha256sum" \
+ && tar -xzf "helm-${HELM_VERSION}-linux-${TARGETARCH}.tar.gz" -C /tmp "linux-${TARGETARCH}/helm" \
+ && install -m 0755 "/tmp/linux-${TARGETARCH}/helm" /usr/local/bin/helm \
+ && rm -rf /tmp/linux-* /tmp/helm-*
+
 FROM alpine:latest
 RUN apk --no-cache add ca-certificates tzdata kubectl ansible-core openssh-client git opentofu openvpn wireguard-tools tailscale
 COPY --from=vpn /vpn/ /usr/local/bin/
 COPY --from=infracost /usr/local/bin/infracost /usr/local/bin/infracost
 COPY --from=terraform /usr/local/bin/terraform /usr/local/bin/terraform
+COPY --from=helm /usr/local/bin/helm /usr/local/bin/helm
 COPY --from=teleport-rt /rootfs/ /
 COPY --from=teleport-rt /usr/local/bin/tsh /usr/local/bin/tsh
 WORKDIR /app

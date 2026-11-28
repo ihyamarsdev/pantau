@@ -828,6 +828,42 @@ func (d *DB) migrate() error {
 	if err := d.migrateAgentKnowledge(); err != nil {
 		return fmt.Errorf("migrate agent knowledge: %w", err)
 	}
+	if _, err := d.Exec(`
+	CREATE TABLE IF NOT EXISTS kube_manifests (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+		description TEXT NOT NULL DEFAULT '',
+		engine TEXT NOT NULL,
+		source_type TEXT NOT NULL DEFAULT 'inline',
+		files_json TEXT NOT NULL DEFAULT '{}',
+		git_repo_id INTEGER NOT NULL DEFAULT 0,
+		git_path TEXT NOT NULL DEFAULT '',
+		helm_chart TEXT NOT NULL DEFAULT '',
+		helm_repo_url TEXT NOT NULL DEFAULT '',
+		helm_version TEXT NOT NULL DEFAULT '',
+		helm_release_name TEXT NOT NULL DEFAULT '',
+		default_cluster_id INTEGER NOT NULL DEFAULT 0,
+		default_namespace TEXT NOT NULL DEFAULT '',
+		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+	);
+	CREATE TABLE IF NOT EXISTS kube_manifest_runs (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		manifest_id INTEGER NOT NULL REFERENCES kube_manifests(id) ON DELETE CASCADE,
+		cluster_id INTEGER NOT NULL DEFAULT 0,
+		namespace TEXT NOT NULL DEFAULT '',
+		action TEXT NOT NULL,
+		status TEXT NOT NULL,
+		rendered_yaml TEXT NOT NULL DEFAULT '',
+		diff_output TEXT NOT NULL DEFAULT '',
+		log_output TEXT NOT NULL DEFAULT '',
+		duration_ms INTEGER NOT NULL DEFAULT 0,
+		created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+	);
+	CREATE INDEX IF NOT EXISTS idx_kube_manifest_runs_manifest_created ON kube_manifest_runs(manifest_id, created_at DESC);
+	`); err != nil {
+		return fmt.Errorf("migrate kube manifests: %w", err)
+	}
 	return nil
 }
 
