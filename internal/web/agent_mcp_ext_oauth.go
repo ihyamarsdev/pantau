@@ -176,6 +176,7 @@ func (s *Server) handleAgentMCPServers(w http.ResponseWriter, r *http.Request) {
 		Scopes   string `json:"scopes"`
 		Enabled  *bool  `json:"enabled"`
 		Keywords string `json:"auto_keywords"`
+		AutoTool string `json:"auto_tool"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&in); err != nil {
 		badRequest(w, "invalid JSON")
@@ -216,6 +217,10 @@ func (s *Server) handleAgentMCPServers(w http.ResponseWriter, r *http.Request) {
 	case "auto":
 		err = s.mcpExtUpdate(in.Name, func(sv *mcpExtServer) error {
 			sv.AutoKeywords = clipTo(strings.TrimSpace(in.Keywords), 500)
+			sv.AutoTool = strings.TrimSpace(in.AutoTool)
+			if _, ok := mcpExtAutoTool(*sv); sv.AutoTool != "" && !ok {
+				return fmt.Errorf("%q is not a read-only tool of %s", sv.AutoTool, sv.Name)
+			}
 			return nil
 		})
 	case "disconnect":
@@ -245,6 +250,7 @@ func (s *Server) mcpExtWriteList(w http.ResponseWriter) {
 		Scopes    string     `json:"scopes"`
 		Enabled   bool       `json:"enabled"`
 		Keywords  string     `json:"auto_keywords"`
+		AutoTool  string     `json:"auto_tool"`
 		Connected bool       `json:"connected"`
 		Expiry    time.Time  `json:"expiry,omitzero"`
 		Tools     []toolView `json:"tools"`
@@ -253,7 +259,7 @@ func (s *Server) mcpExtWriteList(w http.ResponseWriter) {
 	}
 	out := []view{}
 	for _, sv := range s.mcpExtLoad() {
-		v := view{Name: sv.Name, URL: sv.URL, ClientID: sv.ClientID, Scopes: sv.Scopes, Enabled: sv.Enabled, Keywords: sv.AutoKeywords,
+		v := view{Name: sv.Name, URL: sv.URL, ClientID: sv.ClientID, Scopes: sv.Scopes, Enabled: sv.Enabled, Keywords: sv.AutoKeywords, AutoTool: sv.AutoTool,
 			Connected: sv.Token != nil, ToolsAt: sv.ToolsAt, LastError: sv.LastError, Tools: []toolView{}}
 		if sv.Token != nil {
 			v.Expiry = sv.Token.Expiry

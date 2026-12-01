@@ -178,3 +178,30 @@ func TestMCPExtResultText(t *testing.T) {
 		t.Fatal("tool names are capped at 64")
 	}
 }
+
+// A list tool is called without a filter (the whole sentence never matches a name); a search tool gets the message.
+func TestMCPExtAutoArgs(t *testing.T) {
+	t.Parallel()
+	var list, recall, needsID mcpExtTool
+	_ = json.Unmarshal([]byte(`{"name":"list_collections","read_only":true,"input_schema":{"type":"object","properties":{"query":{"type":"string"},"limit":{"type":"integer","maximum":100}}}}`), &list)
+	_ = json.Unmarshal([]byte(`{"name":"recall","read_only":true,"input_schema":{"type":"object","required":["query"],"properties":{"query":{"type":"string"},"max_tokens":{"type":"integer"}}}}`), &recall)
+	_ = json.Unmarshal([]byte(`{"name":"get_document","read_only":true,"input_schema":{"type":"object","required":["id"],"properties":{"id":{"type":"string"}}}}`), &needsID)
+
+	if args, ok := mcpExtAutoArgs(list, "ada apa saja di guide ?"); !ok || args["query"] != nil || args["limit"] != 100 {
+		t.Fatalf("list args: %v %v", args, ok)
+	}
+	if args, ok := mcpExtAutoArgs(recall, "info verihubs"); !ok || args["query"] != "info verihubs" || args["max_tokens"] != 2000 {
+		t.Fatalf("recall args: %v %v", args, ok)
+	}
+	if _, ok := mcpExtAutoArgs(needsID, "x"); ok {
+		t.Fatal("a tool with an argument Pantau cannot fill must be skipped")
+	}
+	sv := mcpExtServer{Tools: []mcpExtTool{list, recall}, AutoTool: "list_collections"}
+	if tl, ok := mcpExtAutoTool(sv); !ok || tl.Name != "list_collections" {
+		t.Fatalf("the operator's tool wins: %v", tl.Name)
+	}
+	sv.AutoTool = ""
+	if tl, _ := mcpExtAutoTool(sv); tl.Name != "recall" {
+		t.Fatalf("auto prefers recall: %v", tl.Name)
+	}
+}

@@ -1839,8 +1839,12 @@
         ${sv.tools.length ? `<div style="font-size:var(--fs-xs);margin-top:4px;">${sv.tools.map((tl) => `<code>${esc(tl.name)}</code>${tl.read_only ? '' : ' ✎'}`).join(' ')}</div>` : ''}
         ${sv.tools.length ? `<div style="display:flex;gap:6px;align-items:center;margin-top:6px;">
           <input type="text" id="agMcpKw_${esc(sv.name)}" value="${esc(sv.auto_keywords || '')}" placeholder="${esc(t('ag_mcp_kw_ph', 'Auto-recall keywords, e.g. verihubs, setoranku'))}" aria-label="${esc(t('ag_mcp_kw', 'Auto-recall keywords'))}" style="flex:1;">
+          <select id="agMcpTool_${esc(sv.name)}" aria-label="${esc(t('ag_mcp_auto_tool', 'Tool to run'))}" style="width:auto;max-width:45%;">
+            <option value="">${esc(t('ag_mcp_auto_tool_default', 'auto (recall/search)'))}</option>
+            ${sv.tools.filter((tl) => tl.read_only).map((tl) => `<option value="${esc(tl.name)}" ${tl.name === sv.auto_tool ? 'selected' : ''}>${esc(tl.name)}</option>`).join('')}
+          </select>
           <button class="btn btn-sm btn-ghost" onclick='AG.mcpKeywords(${n})'>${esc(t('ag_s_save'))}</button></div>
-          <div class="form-hint">${esc(t('ag_mcp_kw_hint', 'A message containing one of these words gets this server\'s recall/search run automatically before the agent answers.'))}</div>` : ''}
+          <div class="form-hint">${esc(t('ag_mcp_kw_hint', 'A message containing one of these words runs the chosen read-only tool before the agent answers: a recall/search tool gets the message as its query, a list tool is called without a filter.'))}</div>` : ''}
         ${sv.last_error ? `<div style="font-size:var(--fs-xs);color:var(--danger);margin-top:4px;">${esc(sv.last_error)}</div>` : ''}
       </div>`;
     }).join('');
@@ -1874,7 +1878,7 @@
   };
 
   AG.mcpKeywords = async function (name) {
-    const r = await post('/api/agent/mcp/servers/auto', { name, auto_keywords: ($('agMcpKw_' + name) || {}).value || '' });
+    const r = await post('/api/agent/mcp/servers/auto', { name, auto_keywords: ($('agMcpKw_' + name) || {}).value || '', auto_tool: ($('agMcpTool_' + name) || {}).value || '' });
     if (r.ok) showToast(t('ag_s_saved'), 'success');
     else showToast(r.data.error || 'error', 'error');
     AG.loadMcp();

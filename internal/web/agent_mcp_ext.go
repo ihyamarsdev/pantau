@@ -74,6 +74,7 @@ type mcpExtServer struct {
 	Enabled  bool   `json:"enabled"`
 	// AutoKeywords (comma separated): a message that contains one gets this server's query tool run automatically.
 	AutoKeywords string       `json:"auto_keywords,omitempty"`
+	AutoTool     string       `json:"auto_tool,omitempty"` // read-only tool the keywords run; empty picks recall/search
 	Token        *mcpExtToken `json:"token,omitempty"`
 	Tools        []mcpExtTool `json:"tools,omitempty"`
 	ToolsAt      time.Time    `json:"tools_at,omitzero"`
@@ -538,6 +539,53 @@ func mcpExtQueryTool(tools []mcpExtTool) (mcpExtTool, bool) {
 	return best, found
 }
 
+// mcpExtAutoTool picks the tool a keyword hit runs: the operator's choice, else a read-only recall/search tool.
+func mcpExtAutoTool(sv mcpExtServer) (mcpExtTool, bool) {
+	if sv.AutoTool == "" {
+		return mcpExtQueryTool(sv.Tools)
+	}
+	for _, t := range sv.Tools {
+		if t.Name == sv.AutoTool && t.ReadOnly {
+			return t, true
+		}
+	}
+	return mcpExtTool{}, false
+}
+
+// mcpExtAutoArgs builds the arguments of an automatic call. A search tool (recall, search, or a required query) gets
+// the message as its query; any other tool is called without a filter, since a whole sentence never matches a name,
+// and with its largest page. false: the tool needs an argument Pantau cannot fill.
+func mcpExtAutoArgs(t mcpExtTool, message string) (map[string]interface{}, bool) {
+	props, _ := t.InputSchema["properties"].(map[string]interface{})
+	required := map[string]bool{}
+	if req, ok := t.InputSchema["required"].([]interface{}); ok {
+		for _, k := range req {
+			if s, ok := k.(string); ok {
+				required[s] = true
+			}
+		}
+	}
+	args := map[string]interface{}{}
+	name := strings.ToLower(t.Name)
+	if _, q := props["query"]; q && (required["query"] || strings.Contains(name, "recall") || strings.Contains(name, "search")) {
+		args["query"] = clipTo(message, 1000)
+	}
+	for k := range required {
+		if args[k] == nil {
+			return nil, false
+		}
+	}
+	if props["max_tokens"] != nil {
+		args["max_tokens"] = 2000
+	}
+	if lim, ok := props["limit"].(map[string]interface{}); ok {
+		if max, ok := lim["maximum"].(float64); ok && max > 0 {
+			args["limit"] = int(max)
+		}
+	}
+	return args, true
+}
+
 // mcpExtKeywordHit returns the first comma separated keyword the lower-case message contains, or "".
 func mcpExtKeywordHit(keywords, lowMsg string) string {
 	for _, k := range strings.Split(keywords, ",") {
@@ -567,13 +615,13 @@ func (s *Server) mcpExtAutoCalls(ctx context.Context, message string) []mcpExtAu
 		if !sv.Enabled || sv.Token == nil || kw == "" {
 			continue
 		}
-		tool, ok := mcpExtQueryTool(sv.Tools)
+		tool, ok := mcpExtAutoTool(sv)
 		if !ok {
 			continue
 		}
-		args := map[string]interface{}{"query": clipTo(message, 1000)}
-		if props, _ := tool.InputSchema["properties"].(map[string]interface{}); props["max_tokens"] != nil {
-			args["max_tokens"] = 2000
+		args, ok := mcpExtAutoArgs(tool, message)
+		if !ok {
+			continue
 		}
 		raw, _ := json.Marshal(args)
 		call := mcpExtAutoCall{Tool: mcpExtToolName(sv.Name, tool.Name), Args: string(raw)}
