@@ -522,8 +522,68 @@
         }
         return '<pre><code>' + esc(p.replace(/^[a-zA-Z0-9_+-]*\n/, '')) + '</code></pre>';
       }
-      return esc(p).replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
+      return mdBlocks(esc(p));
     }).join('');
+  }
+
+  // Inline markup of an already escaped line.
+  function mdInline(s) {
+    return s.replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>');
+  }
+
+  const MD_ROW = /^\s*\|.*\|\s*$/;
+  const MD_SEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+  const MD_ITEM = /^\s*([-*]|\d+[.)])\s+(.*)$/;
+
+  // Block markup (headings, tables, lists) of an already escaped text; other lines keep their <br> breaks.
+  function mdBlocks(text) {
+    const lines = text.split('\n');
+    const out = [];
+    let para = [];
+    const flush = () => {
+      while (para.length && !para[0].trim()) para.shift();
+      while (para.length && !para[para.length - 1].trim()) para.pop();
+      if (para.length) out.push(para.map(mdInline).join('<br>'));
+      para = [];
+    };
+    const cells = (l) => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => mdInline(c.trim()));
+    let i = 0;
+    while (i < lines.length) {
+      const l = lines[i];
+      let m;
+      if (MD_ROW.test(l) && i + 1 < lines.length && MD_SEP.test(lines[i + 1])) {
+        flush();
+        const head = cells(l);
+        const rows = [];
+        i += 2;
+        while (i < lines.length && MD_ROW.test(lines[i])) rows.push(cells(lines[i++]));
+        out.push('<div class="ag-table-wrap"><table class="ag-table"><thead><tr>' + head.map((c) => '<th>' + c + '</th>').join('') +
+          '</tr></thead><tbody>' + rows.map((r) => '<tr>' + r.map((c) => '<td>' + c + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>');
+        continue;
+      }
+      if ((m = /^(#{1,6})\s+(.*)$/.exec(l))) {
+        flush();
+        const lv = Math.min(m[1].length + 2, 6);
+        out.push('<h' + lv + ' class="ag-h">' + mdInline(m[2]) + '</h' + lv + '>');
+        i++;
+        continue;
+      }
+      if ((m = MD_ITEM.exec(l))) {
+        flush();
+        const ordered = /\d/.test(m[1]);
+        const items = [];
+        while (i < lines.length && (m = MD_ITEM.exec(lines[i])) && /\d/.test(m[1]) === ordered) {
+          items.push('<li>' + mdInline(m[2]) + '</li>');
+          i++;
+        }
+        out.push((ordered ? '<ol class="ag-list">' : '<ul class="ag-list">') + items.join('') + (ordered ? '</ol>' : '</ul>'));
+        continue;
+      }
+      para.push(l);
+      i++;
+    }
+    flush();
+    return out.join('');
   }
 
   /* ---------- UI shell ---------- */
@@ -1678,9 +1738,11 @@
         </div>
         <div id="agTestResult" style="margin-top:8px;font-size:var(--fs-xs);"></div>
       </div>
+      <div id="agMcp"></div>
       <div id="agMemory"></div>`;
     AG.providerChanged();
     AG.fastProviderChanged();
+    AG.loadMcp();
     AG.loadMemory();
   };
 
@@ -1749,6 +1811,91 @@
     out.innerHTML = r.data.ok ? `<span style="color:var(--success)">${esc(t('ag_s_test_ok'))}</span>` : `<span style="color:var(--danger)">${esc(r.data.error || 'error')}</span>`;
   };
 
+
+  /* ---------- Settings → AI Agent → External MCP servers ---------- */
+  AG.loadMcp = async function () {
+    const box = $('agMcp');
+    if (!box) return;
+    const r = await api('/api/agent/mcp/servers');
+    if (!r.ok) { box.innerHTML = `<div class="ag-err">HTTP ${r.status}</div>`; return; }
+    const rows = (r.data.servers || []).map((sv) => {
+      const ro = sv.tools.filter((tl) => tl.read_only).length;
+      const status = sv.connected
+        ? `<span class="badge badge-success">${esc(t('ag_mcp_connected', 'connected'))}</span>`
+        : `<span class="badge">${esc(t('ag_mcp_not_connected', 'not connected'))}</span>`;
+      const tools = sv.tools.length ? `${sv.tools.length} tools (${ro} read-only)` : '';
+      const n = esc(JSON.stringify(sv.name));
+      return `<div style="padding:8px 0;border-top:1px solid var(--card-border);">
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <b>${esc(sv.name)}</b> ${status}${sv.enabled ? '' : ` <span class="badge">${esc(t('ag_mcp_disabled', 'disabled'))}</span>`}
+          <span style="font-size:var(--fs-xs);color:var(--text-muted);">${esc(tools)}</span>
+          <span style="flex:1"></span>
+          <button class="btn btn-sm btn-primary" onclick='AG.mcpConnect(${n})'>${esc(sv.connected ? t('ag_mcp_reconnect', 'Reconnect') : t('ag_mcp_connect', 'Connect'))}</button>
+          ${sv.connected ? `<button class="btn btn-sm btn-ghost" onclick='AG.mcpAction("refresh", ${n})'>${esc(t('ag_mcp_refresh', 'Refresh tools'))}</button>
+          <button class="btn btn-sm btn-ghost" onclick='AG.mcpAction("disconnect", ${n})'>${esc(t('ag_mcp_disconnect', 'Disconnect'))}</button>` : ''}
+          <button class="btn btn-sm btn-icon btn-ghost" aria-label="${esc(t('ag_mcp_delete', 'Remove'))}" title="${esc(t('ag_mcp_delete', 'Remove'))}" onclick='AG.mcpAction("delete", ${n})'>${svgIcon('trash-2', 'icon-sm')}</button>
+        </div>
+        <div style="font-size:var(--fs-xs);color:var(--text-muted);word-break:break-all;">${esc(sv.url)}${sv.client_id ? ' · client ' + esc(sv.client_id) : ''}</div>
+        ${sv.tools.length ? `<div style="font-size:var(--fs-xs);margin-top:4px;">${sv.tools.map((tl) => `<code>${esc(tl.name)}</code>${tl.read_only ? '' : ' ✎'}`).join(' ')}</div>` : ''}
+        ${sv.tools.length ? `<div style="display:flex;gap:6px;align-items:center;margin-top:6px;">
+          <input type="text" id="agMcpKw_${esc(sv.name)}" value="${esc(sv.auto_keywords || '')}" placeholder="${esc(t('ag_mcp_kw_ph', 'Auto-recall keywords, e.g. verihubs, setoranku'))}" aria-label="${esc(t('ag_mcp_kw', 'Auto-recall keywords'))}" style="flex:1;">
+          <button class="btn btn-sm btn-ghost" onclick='AG.mcpKeywords(${n})'>${esc(t('ag_s_save'))}</button></div>
+          <div class="form-hint">${esc(t('ag_mcp_kw_hint', 'A message containing one of these words gets this server\'s recall/search run automatically before the agent answers.'))}</div>` : ''}
+        ${sv.last_error ? `<div style="font-size:var(--fs-xs);color:var(--danger);margin-top:4px;">${esc(sv.last_error)}</div>` : ''}
+      </div>`;
+    }).join('');
+    box.innerHTML = `<div class="set-card">
+      <div class="set-header"><div><h4 class="set-title">${svgIcon('plug', 'icon-sm')} <span>${esc(t('ag_mcp_title', 'External MCP servers'))}</span></h4>
+        <div class="form-hint">${esc(t('ag_mcp_hint', 'Their tools become agent tools (mcp__<server>__<tool>). Read-only tools run at once; any other tool (✎) asks for approval every time. Login uses OAuth in a new window.'))}</div></div></div>
+      ${rows || `<div class="form-hint">${esc(t('ag_mcp_empty', 'No MCP server yet.'))}</div>`}
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--card-border);">
+        <input type="text" id="agMcpName" placeholder="name (team-memory)" aria-label="${esc(t('ag_mcp_name', 'Name'))}">
+        <input type="text" id="agMcpUrl" placeholder="https://…/mcp" aria-label="URL">
+        <input type="text" id="agMcpClient" placeholder="${esc(t('ag_mcp_client', 'OAuth client ID (optional)'))}" aria-label="${esc(t('ag_mcp_client', 'OAuth client ID (optional)'))}">
+        <input type="text" id="agMcpScopes" placeholder="${esc(t('ag_mcp_scopes', 'Scopes (optional)'))}" aria-label="${esc(t('ag_mcp_scopes', 'Scopes (optional)'))}">
+      </div>
+      <div style="margin-top:8px;"><button class="btn btn-sm btn-primary" onclick="AG.mcpAdd()">${svgIcon('plus', 'icon-sm')} <span>${esc(t('ag_mcp_add', 'Add MCP server'))}</span></button></div>
+    </div>`;
+  };
+
+  AG.mcpAdd = async function () {
+    const r = await post('/api/agent/mcp/servers', {
+      name: $('agMcpName').value.trim(), url: $('agMcpUrl').value.trim(),
+      client_id: $('agMcpClient').value.trim(), scopes: $('agMcpScopes').value.trim()
+    });
+    if (!r.ok) { showToast(r.data.error || 'error', 'error'); return; }
+    AG.loadMcp();
+  };
+
+  AG.mcpAction = async function (action, name) {
+    const r = await post('/api/agent/mcp/servers/' + action, { name });
+    if (!r.ok) showToast(r.data.error || 'error', 'error');
+    AG.loadMcp();
+  };
+
+  AG.mcpKeywords = async function (name) {
+    const r = await post('/api/agent/mcp/servers/auto', { name, auto_keywords: ($('agMcpKw_' + name) || {}).value || '' });
+    if (r.ok) showToast(t('ag_s_saved'), 'success');
+    else showToast(r.data.error || 'error', 'error');
+    AG.loadMcp();
+  };
+
+  AG.mcpConnect = async function (name) {
+    // Opened before the request, while the click still counts as a user gesture, so no popup blocker stops it.
+    const win = window.open('about:blank', 'pantau_mcp_oauth', 'width=620,height=720');
+    const r = await post('/api/agent/mcp/servers/connect', { name });
+    if (!r.ok || !r.data.auth_url) {
+      if (win) win.close();
+      showToast((r.data && r.data.error) || 'error', 'error');
+      return;
+    }
+    if (win) win.location.href = r.data.auth_url;
+    else location.href = r.data.auth_url;
+  };
+
+  window.addEventListener('message', (e) => {
+    if (e.origin === location.origin && e.data && e.data.type === 'pantau_mcp_oauth') AG.loadMcp();
+  });
 
   /* ---------- Settings → AI Agent → Memory ---------- */
   AG.loadMemory = async function () {

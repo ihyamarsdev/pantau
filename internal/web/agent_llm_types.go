@@ -27,6 +27,9 @@ type llmMessage struct {
 	ToolCallID string        // tool only: the llmToolCall.ID this answers
 	ToolName   string        // tool only: which tool produced this result (used by compaction)
 	IsError    bool          // tool only: the call failed
+	// Context is user only: the turn's memory, knowledge and host fingerprint, sent before Text. It lives in the
+	// in-memory history (so the cached prefix stays byte-identical across turns) but is never stored.
+	Context string
 }
 
 type llmToolSpec struct {
@@ -48,6 +51,7 @@ type llmResult struct {
 	ToolCalls    []llmToolCall
 	InputTokens  int // prompt size of this call, as the provider counted it (0 when unknown)
 	OutputTokens int
+	CachedTokens int // part of InputTokens read from the provider's prompt cache (0 when unknown)
 }
 
 // llmClient runs one model call. onText receives each text delta as it streams (may be nil). A returned error

@@ -395,7 +395,15 @@ func (c *anthropicLLM) body(req llmRequest) ([]byte, error) {
 			"cache_control": map[string]string{"type": "ephemeral"},
 		}}
 	}
-	out["messages"] = anthropicMessages(req.Messages)
+	msgs := anthropicMessages(req.Messages)
+	// A rolling breakpoint on the newest block caches the history, so each step of a multi-step turn pays
+	// full price only for what the previous step added.
+	if n := len(msgs); n > 0 {
+		if blocks, ok := msgs[n-1]["content"].([]llmBlock); ok && len(blocks) > 0 {
+			blocks[len(blocks)-1]["cache_control"] = map[string]string{"type": "ephemeral"}
+		}
+	}
+	out["messages"] = msgs
 	if len(req.Tools) > 0 {
 		tools := make([]map[string]interface{}, 0, len(req.Tools))
 		for i, t := range req.Tools {
@@ -475,6 +483,9 @@ func anthropicMessages(msgs []llmMessage) []map[string]interface{} {
 			if pending == nil {
 				pending = &userTurn{}
 			}
+			if m.Context != "" {
+				pending.texts = append(pending.texts, llmBlock{"type": "text", "text": m.Context})
+			}
 			pending.texts = append(pending.texts, llmBlock{"type": "text", "text": m.Text})
 		}
 	}
@@ -516,6 +527,7 @@ func (c *anthropicLLM) parse(r io.Reader, onText func(string)) (llmResult, error
 			if msg, ok := ev["message"].(map[string]interface{}); ok {
 				if usage, ok := msg["usage"].(map[string]interface{}); ok {
 					st.result.InputTokens = llmTokenSum(usage)
+					st.result.CachedTokens = llmInt(usage["cache_read_input_tokens"])
 				}
 			}
 		case "content_block_start":
@@ -694,7 +706,11 @@ func (c *openaiLLM) body(req llmRequest) ([]byte, error) {
 				"content":      m.Text,
 			})
 		default:
-			msgs = append(msgs, map[string]interface{}{"role": "user", "content": m.Text})
+			text := m.Text
+			if m.Context != "" {
+				text = m.Context + "\n\n" + text
+			}
+			msgs = append(msgs, map[string]interface{}{"role": "user", "content": text})
 		}
 	}
 	out["messages"] = msgs
@@ -765,6 +781,9 @@ func (c *openaiLLM) parse(r io.Reader, onText func(string)) (llmResult, error) {
 			}
 			if n, ok := usage["completion_tokens"].(float64); ok {
 				res.OutputTokens = int(n)
+			}
+			if d, ok := usage["prompt_tokens_details"].(map[string]interface{}); ok {
+				res.CachedTokens = llmInt(d["cached_tokens"])
 			}
 		}
 		choices, _ := ev["choices"].([]interface{})

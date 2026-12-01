@@ -234,6 +234,10 @@ func agentToolSpecsFor(domain toolDomain) []llmToolSpec {
 		}
 		specs = append(specs, llmToolSpec{Name: t.Name, Description: t.Description, Schema: t.InputSchema})
 	}
+	// External MCP tools are few and chosen by the operator, so they are offered in every domain.
+	for _, t := range mcpExtTools() {
+		specs = append(specs, llmToolSpec{Name: t.Name, Description: t.Description, Schema: t.InputSchema})
+	}
 	return specs
 }
 
@@ -367,6 +371,11 @@ func findAgentTool(name string) *agentTool {
 	for i := range agentTools {
 		if agentTools[i].Name == name {
 			return &agentTools[i]
+		}
+	}
+	for _, t := range mcpExtTools() {
+		if t.Name == name {
+			return &t
 		}
 	}
 	return nil

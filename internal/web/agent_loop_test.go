@@ -122,8 +122,11 @@ func TestAgentLoopTextOnlyTurn(t *testing.T) {
 	if req.Model != "test-model" {
 		t.Fatalf("model: %q", req.Model)
 	}
-	if !strings.Contains(req.System, "Pantau Operator") || !strings.Contains(req.System, "## Memory") {
-		t.Fatalf("system prompt must carry the SOUL and the memory: %s", req.System)
+	if !strings.Contains(req.System, "Pantau Operator") || strings.Contains(req.System, "## Memory") {
+		t.Fatalf("system prompt must carry the SOUL and not the per-message memory: %s", req.System)
+	}
+	if len(req.Messages) == 1 && !strings.Contains(req.Messages[0].Context, "## Memory") {
+		t.Fatalf("the user message must carry the memory as context: %q", req.Messages[0].Context)
 	}
 	if len(req.Messages) != 1 || req.Messages[0].Role != llmRoleUser || req.Messages[0].Text != "is nginx up?" {
 		t.Fatalf("messages: %+v", req.Messages)

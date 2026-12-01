@@ -73,6 +73,13 @@ body.ag-docked-open #agentFab { display: none; }
 .ag-bot pre { margin: 6px 0; padding: 8px; background: var(--code-bg); border-radius: var(--radius-sm); overflow-x: auto; font-family: var(--font-mono); font-size: var(--fs-xs); white-space: pre; }
 .ag-bot code { font-family: var(--font-mono); font-size: var(--fs-xs); background: var(--code-bg); padding: 1px 4px; border-radius: 4px; }
 .ag-bot pre code { padding: 0; background: none; }
+.ag-bot .ag-h { margin: 10px 0 4px; font-size: var(--fs-sm); font-weight: 600; line-height: 1.35; }
+.ag-bot .ag-h:first-child { margin-top: 0; }
+.ag-bot .ag-list { margin: 4px 0; padding-left: 20px; }
+.ag-bot .ag-table-wrap { margin: 6px 0; overflow-x: auto; max-width: 100%; }
+.ag-bot .ag-table { border-collapse: collapse; font-size: var(--fs-xs); overflow-wrap: normal; }
+.ag-bot .ag-table th, .ag-bot .ag-table td { padding: 4px 8px; border: 1px solid var(--card-border); text-align: left; white-space: nowrap; }
+.ag-bot .ag-table th { background: var(--code-bg); font-weight: 600; }
 .ag-tool { align-self: flex-start; display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--text-muted); font-family: var(--font-mono); }
 .ag-tool-done { color: var(--success); }
 .ag-tool-error { color: var(--danger); }

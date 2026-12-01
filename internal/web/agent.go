@@ -159,6 +159,10 @@ func normalizeLLMBaseURL(raw string) (string, error) {
 
 func (s *Server) registerAgentRoutes() {
 	s.mux.HandleFunc("/api/agent/settings", s.authMiddleware(s.handleAgentSettings))
+	s.mux.HandleFunc("/api/agent/mcp/servers", s.authMiddleware(s.handleAgentMCPServers))
+	s.mux.HandleFunc("/api/agent/mcp/servers/", s.authMiddleware(s.handleAgentMCPServers))
+	s.mux.HandleFunc(mcpExtCallbackPath, s.authMiddleware(s.handleAgentMCPCallback))
+	mcpExtRebuild(s.mcpExtLoad())
 	s.mux.HandleFunc("/api/agent/test", s.authMiddleware(s.handleAgentTest))
 	s.mux.HandleFunc("/api/agent/chat", s.authMiddleware(s.handleAgentChat))
 	s.mux.HandleFunc("/api/agent/chat/stream", s.authMiddleware(s.handleAgentChat))

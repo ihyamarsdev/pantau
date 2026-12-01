@@ -26,6 +26,12 @@ const (
 // logged to the Activity Console; shell, firewall, kube drain, Terraform apply/destroy and file deletion
 // are destructive and require an explicit human-in-the-loop approval token.
 func riskTierOfTool(name string, args map[string]interface{}) agentRiskTier {
+	if ro, ok := mcpExtReadOnly(name); ok {
+		if ro {
+			return riskReadOnly
+		}
+		return riskMutatingSafe
+	}
 	switch name {
 	case "exec_command", "firewall_action", "file_action", "tf_apply", "tf_run", "kube_apply":
 		return riskDestructive

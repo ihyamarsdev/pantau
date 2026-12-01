@@ -74,7 +74,7 @@ func TestShrinkOldToolResultsKeepsNewest(t *testing.T) {
 	t.Parallel()
 	big := strings.Repeat("L", agentStaleBytes+500)
 	msgs := []llmMessage{{Role: llmRoleUser, Text: "go"}}
-	for i := range agentStaleKeep + 3 {
+	for i := range 2*agentStaleKeep + 1 {
 		msgs = append(msgs,
 			llmMessage{Role: llmRoleAssistant, ToolCalls: []llmToolCall{{ID: "c" + itoa(int64(i)), Name: "docker_logs"}}},
 			llmMessage{Role: llmRoleTool, ToolCallID: "c" + itoa(int64(i)), Text: big},
@@ -88,11 +88,11 @@ func TestShrinkOldToolResultsKeepsNewest(t *testing.T) {
 			tools = append(tools, i)
 		}
 	}
-	if len(tools) != agentStaleKeep+3 {
+	if len(tools) != 2*agentStaleKeep+1 {
 		t.Fatalf("trimming must not drop a message: %d tool results", len(tools))
 	}
-	// The oldest ones are trimmed and say so.
-	for _, i := range tools[:len(tools)-agentStaleKeep] {
+	// The cut moves in steps of agentStaleKeep (a stable cache prefix): the oldest agentStaleKeep are trimmed.
+	for _, i := range tools[:agentStaleKeep] {
 		if len(out[i].Text) > agentStaleBytes+200 {
 			t.Errorf("an old tool result must be trimmed: %d bytes", len(out[i].Text))
 		}
@@ -101,7 +101,7 @@ func TestShrinkOldToolResultsKeepsNewest(t *testing.T) {
 		}
 	}
 	// The newest ones are untouched.
-	for _, i := range tools[len(tools)-agentStaleKeep:] {
+	for _, i := range tools[agentStaleKeep:] {
 		if out[i].Text != big {
 			t.Errorf("a recent tool result must stay whole: %d bytes", len(out[i].Text))
 		}
@@ -172,7 +172,7 @@ func TestShrinkOldToolResultsKeepsHostLists(t *testing.T) {
 	t.Parallel()
 	big := strings.Repeat("H", agentStaleBytes+500)
 	msgs := []llmMessage{{Role: llmRoleUser, Text: "go"}}
-	for i := range agentStaleKeep + 2 {
+	for i := range 2 * agentStaleKeep {
 		name := "docker_logs"
 		if i == 0 {
 			name = "list_hosts"

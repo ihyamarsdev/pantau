@@ -31,6 +31,11 @@ func (s *Server) githubAPIBase() string {
 }
 
 func githubOAuthRedirectURI(r *http.Request) string {
+	return oauthRedirectURI(r, "/api/settings/github/oauth/callback")
+}
+
+// oauthRedirectURI is the absolute URL of a Pantau OAuth callback path, as the browser reaches Pantau.
+func oauthRedirectURI(r *http.Request, path string) string {
 	scheme := "http"
 	if r.TLS != nil {
 		scheme = "https"
@@ -38,7 +43,7 @@ func githubOAuthRedirectURI(r *http.Request) string {
 	if proto := strings.ToLower(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto"))); proto == "http" || proto == "https" {
 		scheme = proto
 	}
-	return scheme + "://" + r.Host + "/api/settings/github/oauth/callback"
+	return scheme + "://" + r.Host + path
 }
 
 func newOAuthState() (string, error) {

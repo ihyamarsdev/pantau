@@ -280,7 +280,27 @@ func (s *Server) runAgentTurn(w http.ResponseWriter, r *http.Request, c agentCfg
 		conv.exec = inspector.NewAgentSessionState()
 	}
 	rctx = rctx.WithContext(inspector.WithAgentSessionState(rctx.Context(), conv.exec))
-	history = append(history, llmMessage{Role: llmRoleUser, Text: message})
+	// Only the SOUL, the domain skill and custom skills go in the system prompt, so it stays cached across turns.
+	// What depends on this message (memory, fingerprint, knowledge) rides on the user message instead (ADR 0086).
+	turnNotes := s.agentMemoryPromptForDomain(message, domain) + "\n" + s.agentFingerprintPrompt(message, threadID) +
+		"\n" + s.agentKnowledgePrompt(message, domain)
+	history = append(history, llmMessage{Role: llmRoleUser, Text: message, Context: strings.TrimSpace(turnNotes)})
+	// A message naming an auto-recall keyword gets the external query tool run now and kept as a real tool call:
+	// the model weighs a tool result in the history far more than context text, and the thread shows what came back.
+	if auto := s.mcpExtAutoCalls(rctx.Context(), message); len(auto) > 0 {
+		calls := make([]llmToolCall, 0, len(auto))
+		results := make([]llmMessage, 0, len(auto))
+		for _, a := range auto {
+			id, status := "auto_"+randHex(6), "done"
+			if a.IsErr {
+				status = "error"
+			}
+			sse.toolEvent(agentToolEvent{Tool: a.Tool, Label: "auto", Status: status, ToolCallID: id, Domain: string(domainCore), RiskTier: string(riskReadOnly), DurationMS: a.MS})
+			calls = append(calls, llmToolCall{ID: id, Name: a.Tool, Args: a.Args})
+			results = append(results, llmMessage{Role: llmRoleTool, ToolCallID: id, ToolName: a.Tool, Text: a.Text, IsError: a.IsErr})
+		}
+		history = append(append(history, llmMessage{Role: llmRoleAssistant, ToolCalls: calls}), results...)
+	}
 	// saved is what a failed turn keeps: the history up to the last complete tool batch. Without it the agent
 	// would forget that it already restarted a service and would repeat the action.
 	var saved []llmMessage
@@ -308,11 +328,9 @@ func (s *Server) runAgentTurn(w http.ResponseWriter, r *http.Request, c agentCfg
 		conv.mu.Unlock()
 	}()
 
-	// The system prompt is rebuilt every turn and never stored in the history. Dynamic skill injection keeps
-	// only the active domain's instructions and scoped memory notes, while a host fingerprint gives the model
-	// OS-correct execution context before it writes any shell command (ADR 0086).
-	system := agentSystemPromptFor(c.Soul, domain) + "\n\n" + s.agentMemoryPromptForDomain(message, domain) + "\n" + s.agentFingerprintPrompt(message, threadID) +
-		"\n" + s.agentKnowledgePrompt(message, domain) + s.agentCustomSkillsPrompt(domain)
+	// The system prompt is rebuilt every turn and never stored in the history; it keeps only the active domain's
+	// instructions, so it is byte-identical across the turns of one domain and stays in the prompt cache.
+	system := agentSystemPromptFor(c.Soul, domain) + "\n\n" + s.agentCustomSkillsPrompt(domain)
 
 	// A long text-only exchange never reaches a tool batch, so the history is compacted here too.
 	if lastTokens > 0 && lastTokens+len(message)/3 > c.CompactTokens {
@@ -332,7 +350,7 @@ func (s *Server) runAgentTurn(w http.ResponseWriter, r *http.Request, c agentCfg
 		modelStart := time.Now()
 		res, err := client.Stream(rctx.Context(), req, sse.textDelta)
 		logger.Info("agent", "", "model call finished", "step", step+1, "model", c.Model, "domain", string(domain), "tools", len(req.Tools),
-			"prompt_size", res.InputTokens, "reply_size", res.OutputTokens, "duration_ms", time.Since(modelStart).Milliseconds(), "status", map[bool]string{true: "error", false: "success"}[err != nil])
+			"prompt_size", res.InputTokens, "cached_size", res.CachedTokens, "reply_size", res.OutputTokens, "duration_ms", time.Since(modelStart).Milliseconds(), "status", map[bool]string{true: "error", false: "success"}[err != nil])
 		if err != nil {
 			if rctx.Context().Err() != nil {
 				sse.cancelledEvent("the chat was cancelled")
@@ -690,7 +708,7 @@ func truncateStructuredToolResult(s string) (string, bool) {
 // ---------------------------------------------------------------- compaction
 
 // shrinkOldToolResults is the cheap, deterministic pass that runs before any model call: a tool result older
-// than the newest agentStaleKeep tool messages is cut to its head, because the model already acted on it. It
+// than the newest agentStaleKeep (up to 2*agentStaleKeep-1) tool messages is cut to its head, because the model already acted on it. It
 // costs no tokens and no request, and it keeps ten log dumps from filling the window on their own.
 func shrinkOldToolResults(msgs []llmMessage) []llmMessage {
 	tools := make([]int, 0, len(msgs))
@@ -699,10 +717,13 @@ func shrinkOldToolResults(msgs []llmMessage) []llmMessage {
 			tools = append(tools, i)
 		}
 	}
-	if len(tools) <= agentStaleKeep {
+	// The cut point moves in steps of agentStaleKeep, not on every new result: each move rewrites the history from
+	// that point and breaks the prompt cache, so between moves the history prefix stays byte-identical.
+	cut := (len(tools) - agentStaleKeep) / agentStaleKeep * agentStaleKeep
+	if cut <= 0 {
 		return msgs
 	}
-	for _, i := range tools[:len(tools)-agentStaleKeep] {
+	for _, i := range tools[:cut] {
 		// A host list is small and foundational: trimming it to 2 KB silently drops the hosts at the
 		// end, so a later turn can no longer see that "macmini-4" exists. Keep these whole.
 		if msgs[i].ToolName == "list_hosts" || msgs[i].ToolName == "fleet_hosts" {

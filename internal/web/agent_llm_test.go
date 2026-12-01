@@ -324,6 +324,13 @@ func TestLLMAnthropicToolCallRequestAndStream(t *testing.T) {
 	if tr2["is_error"] != true {
 		t.Errorf("failed tool result has no is_error: %v", tr2)
 	}
+	// Only the newest block carries the rolling history breakpoint.
+	if _, ok := tr2["cache_control"]; !ok {
+		t.Errorf("newest block has no cache_control: %v", tr2)
+	}
+	if _, ok := tr1["cache_control"]; ok {
+		t.Errorf("older block has cache_control: %v", tr1)
+	}
 }
 
 func TestLLMAnthropicMultipleToolCalls(t *testing.T) {
