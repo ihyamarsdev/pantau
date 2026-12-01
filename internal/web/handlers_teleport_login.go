@@ -71,6 +71,11 @@ func (s *Server) handleWSTeleportLogin(w http.ResponseWriter, r *http.Request, p
 		return
 	}
 	cols, rows := teleportTermSize(r.URL.Query().Get("cols"), r.URL.Query().Get("rows"))
+	mfaMode := r.URL.Query().Get("mfa_mode")
+	if err := teleport.ValidateMFAMode(mfaMode); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 
 	// The Origin rule is the one the Web Terminal uses: a browser page from another origin cannot open this socket.
 	ws, err := upgrader.Upgrade(w, r, nil)
@@ -86,7 +91,7 @@ func (s *Server) handleWSTeleportLogin(w http.ResponseWriter, r *http.Request, p
 	}()
 	ws.SetReadLimit(teleportWSReadLimit)
 
-	session, err := mgr.StartLogin(teleportProfileOf(p), cols, rows)
+	session, err := mgr.StartLoginWithOptions(teleportProfileOf(p), cols, rows, teleport.LoginOptions{MFAMode: mfaMode})
 	if err != nil {
 		_ = conn.writeJSON(map[string]interface{}{"type": "error", "code": teleportLoginErrorCode(err), "error": err.Error()})
 		return

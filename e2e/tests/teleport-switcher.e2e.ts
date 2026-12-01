@@ -41,6 +41,11 @@ const seedClusters = (): ClusterRow[] => [
     kube_context_name: '', env_badge: 'dev', is_favorite: false, kube_mode: 'read-only',
     provider: 'generic', server: '', context: '', last_used_at: null, created_at: '2026-11-27T00:00:00Z',
   },
+  {
+    id: 13, name: 'ext-tke', source_type: 'kubeconfig', teleport_profile_id: 0, teleport_kube_name: '',
+    kube_context_name: 'ext-tke', env_badge: '', is_favorite: false, kube_mode: 'full',
+    provider: 'generic', server: 'https://10.0.0.1:6443', context: 'ext-tke', last_used_at: null, created_at: '2026-11-27T00:00:00Z',
+  },
 ];
 
 // stubTeleport answers the Teleport API. ensureStatus lets a test make the lazy provisioning fail with an expired session.
@@ -106,29 +111,24 @@ async function openKube(app: any, screen: any, browser: any) {
   await expect(browser.locator('#tpSwitcher')).toBeVisible();
 }
 
-test('teleport switcher: search lists clusters by source, and unpinning a favorite removes its pill', async ({ app, screen, browser }) => {
-  const patches: Array<Record<string, unknown>> = [];
-  await stubTeleport(browser, { patches });
+test('teleport switcher: search lists clusters by source, with no pinned-cluster pills', async ({ app, screen, browser }) => {
+  await stubTeleport(browser);
   await openKube(app, screen, browser);
 
-  await expect(browser.locator('#tpPills')).toContainText('prod-eu');
+  await expect(browser.locator('#tpPills')).toHaveCount(0);
 
   await browser.locator('#tpSearch').fill('dev');
   await expect(browser.locator('#tpDropdown')).toContainText('Teleport: prod');
   await expect(browser.locator('#tpDropdown')).toContainText('dev-1');
   await expect(browser.locator('#tpDropdown')).not.toContainText('prod-eu');
-
-  // The star on the pill unpins the favorite; the pill goes away because the cluster was never used.
-  await browser.locator('#tpPills button[data-tp="fav"][data-id="11"]').click();
-  await expect(browser.locator('#tpPills')).not.toContainText('prod-eu');
-  expect(patches).toEqual([{ is_favorite: false }]);
 });
 
 test('teleport switcher: switching clusters keeps each cluster\'s namespace', async ({ app, screen, browser }) => {
   await stubTeleport(browser);
   await openKube(app, screen, browser);
 
-  await browser.locator('#tpPills button[data-tp="switch"][data-id="11"]').click();
+  await browser.locator('#tpSearch').fill('prod-eu');
+  await browser.locator('#tpDropdown button[data-tp="switch"][data-id="11"]').click();
   await browser.locator('#tabKubePods').click(); // namespaces apply to pods; the nodes tab hides the selector
   await expect(browser.locator('#kubeNamespaceSelect')).toHaveValue('');
   await expect(browser.locator('#kubeNamespaceSelect')).toContainText('staging-ns');
@@ -142,7 +142,8 @@ test('teleport switcher: switching clusters keeps each cluster\'s namespace', as
   await expect(browser.locator('#kubeNamespaceSelect')).toHaveValue('');
   await expect(browser.locator('#kubeNamespaceSelect')).not.toContainText('staging-ns');
 
-  await browser.locator('#tpPills button[data-tp="switch"][data-id="11"]').click();
+  await browser.locator('#tpSearch').fill('prod-eu');
+  await browser.locator('#tpDropdown button[data-tp="switch"][data-id="11"]').click();
   await expect(browser.locator('#kubeNamespaceSelect')).toHaveValue('staging-ns');
 });
 
@@ -188,4 +189,20 @@ test('teleport profiles: a pasted tsh login command fills the form and saves the
     teleport_cluster: 'teleport.internal.verihubs.com',
     default_policy: 'read-only',
   });
+});
+
+test('teleport switcher: selecting a non-Teleport host from the Host picker hides the session badge', async ({ app, screen, browser }) => {
+  await stubTeleport(browser);
+  await openKube(app, screen, browser);
+
+  await browser.locator('#tpSearch').fill('prod-eu');
+  await browser.locator('#tpDropdown button[data-tp="switch"][data-id="11"]').click();
+  await expect(browser.locator('#tpSessionBadge')).toBeVisible();
+  await expect(browser.locator('#tpSessionBadge')).toContainText('prod: Session');
+
+  await browser.locator('#kubeHostPickerBtn').click();
+  await browser.locator('//div[@id="kubeHostPickerList"]//div[contains(@class,"kube-host-picker-item") and contains(.,"ext-tke")]').click();
+
+  await expect(browser.locator('#kubeHostPickerSelected')).toContainText('ext-tke');
+  await expect(browser.locator('#tpSessionBadge')).toBeHidden();
 });

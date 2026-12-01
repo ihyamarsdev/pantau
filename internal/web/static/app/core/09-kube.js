@@ -520,6 +520,7 @@ async function onSelectKubeHost(hostId) {
   updateKubeHostPickerBtn();
   updateKubeModeChip();
   renderKubeHostPickerList();
+  if (typeof window.renderTeleportSwitcher === 'function') window.renderTeleportSwitcher();
   const hostSel = document.getElementById('kubeHostSelect');
   if (hostSel) hostSel.value = S.selectedKubeHostId ? String(S.selectedKubeHostId) : '';
   const noClusterEl = document.getElementById('kubeNoClusterState');

@@ -6,7 +6,6 @@ import { t } from './01-i18n-auth.js';
 
 const STATE_KEY = 'pantau_teleport_cluster_state';
 const STATUS_REFRESH_MS = 60000;
-const PILL_LIMIT = 5;
 const PALETTE_CLUSTER_LIMIT = 60;
 
 const TP = {
@@ -16,7 +15,6 @@ const TP = {
   inited: false,
   login: null,
   dropdownOpen: false,
-  busyId: null,
   statusTimer: null,
   editingId: null,
   cli: null,        // GET /api/teleport/cli/status
@@ -147,38 +145,6 @@ function policyLabel(mode) {
   return tt('tp_policy_' + String(mode || 'full').replace('-', ''), mode || 'full');
 }
 
-function pinnedClusters() {
-  const list = (S.kubeClusters || []).slice();
-  list.sort((a, b) => {
-    if (!!b.is_favorite !== !!a.is_favorite) return a.is_favorite ? -1 : 1;
-    const ua = a.last_used_at ? Date.parse(a.last_used_at) : 0;
-    const ub = b.last_used_at ? Date.parse(b.last_used_at) : 0;
-    return ub - ua;
-  });
-  return list.filter((c) => c.is_favorite || c.last_used_at).slice(0, PILL_LIMIT);
-}
-
-function renderPills() {
-  const el = document.getElementById('tpPills');
-  if (!el) return;
-  const selected = Number(S.selectedKubeHostId) || 0;
-  const pills = pinnedClusters();
-  if (!pills.length) {
-    el.innerHTML = `<span class="tp-muted">${esc(tt('tp_pinned_empty', 'Star a cluster to pin it here'))}</span>`;
-    return;
-  }
-  el.innerHTML = pills.map((c) => {
-    const busy = TP.busyId === c.id ? ' tp-busy' : '';
-    const on = selected === -c.id ? ' tp-on' : '';
-    return `<span class="tp-pill${on}${busy}">`
-      + `<button type="button" class="tp-pill-main" data-tp="switch" data-id="${esc(c.id)}" title="${esc(c.name)}">`
-      + `${esc(c.name)} ${envBadge(c.env_badge)}</button>`
-      + `<button type="button" class="tp-star" data-tp="fav" data-id="${esc(c.id)}" aria-pressed="${c.is_favorite ? 'true' : 'false'}"`
-      + ` title="${esc(tt('tp_favorite', 'Favorite'))}">${c.is_favorite ? '★' : '☆'}</button>`
-      + `</span>`;
-  }).join('');
-}
-
 // groupedMatches builds the dropdown: teleport clusters by profile, external kubeconfig clusters, then SSH hosts.
 function groupedMatches(query) {
   const q = String(query || '').trim().toLowerCase();
@@ -286,28 +252,30 @@ function hideExpiredBanner() {
   if (el) { el.hidden = true; el.innerHTML = ''; }
 }
 
-// renderTeleportSwitcher draws the sticky bar above the workspace grid (and cluster bar) of the Kubernetes tab. It
-// runs after every cluster load, so the pills, the dropdown and the badge follow the current data.
+// renderTeleportSwitcher puts the cluster search, session badge and Profiles button into the Kubernetes header toolbar,
+// and the expiry banner above the workspace grid. It runs after every cluster load, so both follow the current data.
 function renderTeleportSwitcher() {
   const anchor = document.getElementById('kubeWorkspaceGrid') || document.getElementById('kubeClusterBar');
-  if (!anchor || !anchor.parentNode) return;
+  const toolbar = document.getElementById('btnKubeAddCluster');
+  if (!anchor || !anchor.parentNode || !toolbar) return;
   init();
   if (!document.getElementById('tpSwitcher')) {
     const bar = document.createElement('div');
     bar.id = 'tpSwitcher';
     bar.className = 'tp-switcher';
-    bar.innerHTML = `<div class="tp-row">`
-      + `<div class="tp-pills" id="tpPills"></div>`
-      + `<div class="tp-search-wrap">`
-      + `<input id="tpSearch" class="tp-search" type="search" autocomplete="off" data-tp="search"`
+    bar.innerHTML = `<div class="tp-search-wrap">`
+      + `<input id="tpSearch" class="form-input tp-search" type="search" autocomplete="off" data-tp="search"`
       + ` placeholder="${esc(tt('tp_search', 'Search clusters…'))}" aria-label="${esc(tt('tp_search', 'Search clusters…'))}">`
       + `<div id="tpDropdown" class="tp-dropdown" hidden></div></div>`
       + `<span id="tpSessionBadge" class="tp-badge" hidden></span>`
-      + `<button type="button" class="btn btn-sm btn-ghost" data-tp="profiles">${esc(tt('tp_profiles_btn', 'Teleport Profiles'))}</button>`
-      + `</div><div id="tpBanner" class="tp-banner" hidden></div>`;
-    anchor.parentNode.insertBefore(bar, anchor);
+      + `<button type="button" class="btn btn-sm header-btn" data-tp="profiles">${esc(tt('tp_profiles_btn', 'Teleport Profiles'))}</button>`;
+    toolbar.parentNode.insertBefore(bar, toolbar);
+    const banner = document.createElement('div');
+    banner.id = 'tpBanner';
+    banner.className = 'tp-banner';
+    banner.hidden = true;
+    anchor.parentNode.insertBefore(banner, anchor);
   }
-  renderPills();
   renderSessionBadge();
   if (TP.dropdownOpen) renderDropdown();
 }
@@ -331,13 +299,9 @@ function closeDropdown() {
 async function switchToCluster(c) {
   closeDropdown();
   if (c.source_type === 'teleport' && !c.kube_context_name) {
-    TP.busyId = c.id;
-    renderPills();
     const r = await apiJSON('POST', `/api/teleport/clusters/${c.id}/ensure`);
-    TP.busyId = null;
     if (!r.ok) {
       handleFailure(r.data, c.teleport_profile_id);
-      renderPills();
       return;
     }
     c.kube_context_name = r.data.kube_context_name || c.kube_context_name;
@@ -943,15 +907,23 @@ async function syncAllProfiles() {
   for (const p of TP.profiles) await syncProfile(p.id, false);
 }
 
-// ---------- interactive login (tsh login in a PTY) ----------
+// ---------- interactive login (non-terminal form over tsh login PTY) ----------
+
+const TP_MFA_KEY = 'pantau_tp_mfa_mode';
+
+function stripLoginAnsi(s) {
+  return String(s || '')
+    .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '')
+    .replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n');
+}
 
 function closeLogin() {
   const L = TP.login;
   if (!L) return;
   TP.login = null;
-  window.removeEventListener('resize', L.onResize);
   try { if (L.ws && L.ws.readyState <= 1) L.ws.close(); } catch (_) { /* already closing */ }
-  try { L.term.dispose(); } catch (_) { /* already disposed */ }
   const el = document.getElementById('tpLoginModal');
   if (el) {
     if (typeof window.closeModal === 'function') window.closeModal('tpLoginModal');
@@ -966,21 +938,107 @@ function setLoginStatus(text, cls) {
   el.className = 'tp-login-status ' + (cls || '');
 }
 
+function detectLoginPrompt(tail) {
+  const clean = (tail || '').trim();
+  if (!clean) return null;
+  const urlMatch = clean.match(/https:\/\/[^\s<>"']+/);
+  if (urlMatch && /browser|link|open|web|sso|login|mfa/i.test(clean)) {
+    return { kind: 'browser', url: urlMatch[0], label: clean };
+  }
+  const lines = clean.split('\n').map((x) => x.trim()).filter(Boolean);
+  const pwdLine = lines.find((l) => /enter password|password for/i.test(l));
+  if (pwdLine) return { kind: 'password', label: pwdLine };
+  const otpLine = lines.find((l) => /otp code|enter.*code|tap any security key|verification code/i.test(l));
+  if (otpLine) return { kind: 'otp', label: otpLine };
+  const last = lines[lines.length - 1] || '';
+  if ((last.endsWith(':') || last.endsWith('?') || /\[y\/n\]/i.test(last)) && !/^https?:/i.test(last)) {
+    return { kind: 'text', label: last };
+  }
+  return null;
+}
+
+function renderLoginPrompt(L) {
+  const card = document.getElementById('tpLoginCard');
+  if (!card || !L || L.finished) return;
+  const tail = L.cleanText.slice(L.answeredAt);
+  const prompt = detectLoginPrompt(tail);
+  if (!prompt) {
+    if (L.activeKind) {
+      L.activeKind = '';
+      card.innerHTML = `<p class="tp-login-prompt">${esc(tt('tp_login_waiting', 'Waiting for Teleport…'))}</p>`;
+    }
+    return;
+  }
+  if (prompt.kind === L.activeKind && prompt.label === L.activeLabel) return;
+  L.activeKind = prompt.kind;
+  L.activeLabel = prompt.label;
+  if (prompt.kind === 'browser') {
+    const safeUrl = prompt.url;
+    card.innerHTML = `<p class="tp-login-prompt">${esc(tt('tp_login_browser_hint', 'Complete authentication in the opened browser tab, then wait here.'))}</p>`
+      + `<div class="tp-login-sso"><a class="btn btn-primary btn-sm" href="${esc(safeUrl)}" target="_blank" rel="noopener noreferrer">${esc(tt('tp_login_open_browser', 'Open Login / MFA in Browser'))}</a>`
+      + `<code style="font-size:11px;word-break:break-all">${esc(safeUrl)}</code></div>`;
+    return;
+  }
+  const isPwd = prompt.kind === 'password';
+  const isOtp = prompt.kind === 'otp';
+  const inputType = isPwd ? 'password' : 'text';
+  const ac = isPwd ? 'current-password' : (isOtp ? 'one-time-code' : 'off');
+  const im = isOtp ? 'inputmode="numeric"' : '';
+  const ph = isPwd
+    ? tt('tp_login_password_ph', 'Enter Teleport password')
+    : (isOtp ? tt('tp_login_otp_ph', 'Enter 6-digit OTP code') : '');
+  const btnLabel = isOtp
+    ? tt('tp_login_verify', 'Verify MFA')
+    : tt('tp_login_submit', 'Submit');
+  card.innerHTML = `<form id="tpLoginForm" class="tp-login-form">`
+    + `<p class="tp-login-prompt">${esc(prompt.label)}</p>`
+    + `<div class="tp-login-row">`
+    + `<input id="tpLoginInput" type="${inputType}" autocomplete="${ac}" ${im} placeholder="${esc(ph)}" required />`
+    + `<button type="submit" class="btn btn-primary btn-sm">${esc(btnLabel)}</button>`
+    + `</div></form>`;
+  const form = document.getElementById('tpLoginForm');
+  const inp = document.getElementById('tpLoginInput');
+  if (inp) setTimeout(() => inp.focus(), 20);
+  if (form) {
+    form.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      if (!inp || !L.ws || L.ws.readyState !== 1) return;
+      const val = inp.value;
+      L.answeredAt = L.cleanText.length;
+      L.activeKind = 'waiting';
+      L.activeLabel = '';
+      L.ws.send(new TextEncoder().encode(val + '\r'));
+      card.innerHTML = `<p class="tp-login-prompt">${esc(tt('tp_login_waiting', 'Waiting for Teleport…'))}</p>`;
+    });
+  }
+}
+
 function handleLoginControl(m, profileId) {
   if (!m || typeof m !== 'object') return;
+  const L = TP.login;
   if (m.type === 'exit') {
+    if (L) L.finished = true;
+    const card = document.getElementById('tpLoginCard');
     if (m.success) {
+      if (card) card.style.display = 'none';
       setLoginStatus(tt('tp_login_ok', 'Login succeeded. Syncing clusters…'), 'tp-ok');
       syncProfile(profileId, false).then(() => {
         tpStatusFor(profileId);
         hideExpiredBanner();
       });
     } else {
-      setLoginStatus(tt('tp_login_fail', 'Login failed (exit {code}).', { code: m.code }), 'tp-bad');
+      const errLine = L ? (L.cleanText.split('\n').map((x) => x.trim()).reverse().find((x) => /^ERROR:/i.test(x)) || '') : '';
+      const msg = errLine || tt('tp_login_fail', 'Login failed (exit {code}).', { code: m.code });
+      setLoginStatus(msg, 'tp-bad');
+      if (card) {
+        card.style.display = '';
+        card.innerHTML = `<div class="tp-login-row"><button type="button" class="btn btn-primary btn-sm" data-tp="login-retry" data-id="${profileId}">${esc(tt('tp_login_retry', 'Retry Login'))}</button></div>`;
+      }
     }
     return;
   }
   if (m.type === 'error') {
+    if (L) L.finished = true;
     const text = m.code === 'TELEPORT_LOGIN_IN_PROGRESS'
       ? tt('tp_login_busy', 'A login for this profile is already running.')
       : (m.error || tt('tp_failed', 'Teleport request failed'));
@@ -988,32 +1046,52 @@ function handleLoginControl(m, profileId) {
   }
 }
 
-// openLogin opens the login modal. The terminal streams the tsh prompts (password, MFA, SSO link). Keystrokes go
-// as binary frames and the size as a text frame. Nothing typed or shown is logged or stored.
-function openLogin(profileId) {
+// openLogin opens a clean non-terminal login form that drives `tsh login` (including MFA) over the PTY WebSocket.
+function openLogin(profileId, mfaOverride) {
   closeLogin();
   const p = TP.profiles.find((x) => Number(x.id) === Number(profileId));
+  const mfaMode = mfaOverride !== undefined ? String(mfaOverride) : (localStorage.getItem(TP_MFA_KEY) || '');
   const el = ensureOverlay('tpLoginModal', tt('tp_login_title', 'tsh login — {name}', { name: p ? p.name : '' }));
-  el.querySelector('[data-tp-body]').innerHTML = `<div id="tpLoginTerm" class="tp-login-term"></div>`
-    + `<p id="tpLoginStatus" class="tp-login-status"></p>`;
+  const metaParts = [];
+  if (p && p.proxy) metaParts.push(`<span>Proxy: <strong>${esc(p.proxy)}</strong></span>`);
+  if (p && p.username) metaParts.push(`<span>User: <strong>${esc(p.username)}</strong></span>`);
+  if (p && p.auth_connector) metaParts.push(`<span>Auth: <strong>${esc(p.auth_connector)}</strong></span>`);
+  if (p && p.teleport_cluster) metaParts.push(`<span>Cluster: <strong>${esc(p.teleport_cluster)}</strong></span>`);
+
+  el.querySelector('[data-tp-body]').innerHTML = `<div class="tp-login-box">`
+    + (metaParts.length ? `<div class="tp-login-meta">${metaParts.join('')}</div>` : '')
+    + `<div class="tp-login-mfa"><label for="tpLoginMfaMode">${esc(tt('tp_login_mfa_mode', 'MFA Method'))}</label>`
+    + `<select id="tpLoginMfaMode">`
+    + `<option value=""${mfaMode === '' ? ' selected' : ''}>${esc(tt('tp_login_mfa_auto', 'Auto (Default)'))}</option>`
+    + `<option value="otp"${mfaMode === 'otp' ? ' selected' : ''}>${esc(tt('tp_login_mfa_otp', 'OTP (Authenticator)'))}</option>`
+    + `<option value="browser"${mfaMode === 'browser' ? ' selected' : ''}>${esc(tt('tp_login_mfa_browser', 'Browser (SSO / WebAuthn)'))}</option>`
+    + `<option value="platform"${mfaMode === 'platform' ? ' selected' : ''}>${esc(tt('tp_login_mfa_platform', 'Platform (Passkey / TouchID)'))}</option>`
+    + `<option value="cross-platform"${mfaMode === 'cross-platform' ? ' selected' : ''}>${esc(tt('tp_login_mfa_cross', 'Security Key (FIDO2)'))}</option>`
+    + `</select></div>`
+    + `<div id="tpLoginCard" class="tp-login-card"><p class="tp-login-prompt">${esc(tt('tp_login_connecting', 'Connecting to Teleport…'))}</p></div>`
+    + `<p id="tpLoginStatus" class="tp-login-status"></p>`
+    + `<details class="tp-login-details"><summary>${esc(tt('tp_login_raw_toggle', 'Show raw output'))}</summary><pre id="tpLoginRaw" class="tp-login-raw"></pre></details>`
+    + `</div>`;
+
   if (typeof window.openModal === 'function') window.openModal('tpLoginModal');
   else el.classList.add('open');
 
-  if (typeof window.Terminal !== 'function' || !window.FitAddon) {
-    setLoginStatus(tt('tp_no_terminal', 'The terminal library did not load.'), 'tp-bad');
-    return;
+  const mfaSel = document.getElementById('tpLoginMfaMode');
+  if (mfaSel) {
+    mfaSel.addEventListener('change', () => {
+      const next = mfaSel.value;
+      localStorage.setItem(TP_MFA_KEY, next);
+      openLogin(profileId, next);
+    });
   }
-  const term = new window.Terminal({ cursorBlink: true, convertEol: true, fontSize: 13, scrollback: 2000 });
-  const fit = new window.FitAddon.FitAddon();
-  term.loadAddon(fit);
-  term.open(document.getElementById('tpLoginTerm'));
-  fit.fit();
 
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const url = `${proto}//${location.host}/api/teleport/profiles/${profileId}/login/ws?cols=${term.cols}&rows=${term.rows}`;
+  const qs = `cols=120&rows=30` + (mfaMode ? `&mfa_mode=${encodeURIComponent(mfaMode)}` : '');
+  const url = `${proto}//${location.host}/api/teleport/profiles/${profileId}/login/ws?${qs}`;
   const ws = new WebSocket(url);
   ws.binaryType = 'arraybuffer';
-  const L = { ws, term, fit, profileId, onResize: null };
+  const decoder = new TextDecoder();
+  const L = { ws, profileId, mfaMode, cleanText: '', answeredAt: 0, activeKind: '', activeLabel: '', finished: false };
   TP.login = L;
 
   ws.onmessage = (ev) => {
@@ -1023,20 +1101,20 @@ function openLogin(profileId) {
       handleLoginControl(m, profileId);
       return;
     }
-    term.write(new Uint8Array(ev.data));
+    const chunk = stripLoginAnsi(decoder.decode(new Uint8Array(ev.data), { stream: true }));
+    if (!chunk) return;
+    L.cleanText += chunk;
+    const rawEl = document.getElementById('tpLoginRaw');
+    if (rawEl) {
+      rawEl.textContent = L.cleanText;
+      rawEl.scrollTop = rawEl.scrollHeight;
+    }
+    renderLoginPrompt(L);
   };
   ws.onclose = () => {
-    if (TP.login === L) setLoginStatus(tt('tp_login_closed', 'Connection closed.'), '');
+    if (TP.login === L && !L.finished) setLoginStatus(tt('tp_login_closed', 'Connection closed.'), '');
   };
-  term.onData((d) => {
-    if (ws.readyState === 1) ws.send(new TextEncoder().encode(d));
-  });
-  L.onResize = () => {
-    fit.fit();
-    if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }));
-  };
-  window.addEventListener('resize', L.onResize);
-  setLoginStatus(tt('tp_login_hint', 'Follow the prompts in the terminal.'), '');
+  setLoginStatus(tt('tp_login_hint', 'Enter your credentials or MFA when prompted.'), '');
 }
 
 // ---------- events ----------
@@ -1059,14 +1137,14 @@ function onClick(e) {
       closeDropdown();
       window.onSelectKubeHost(id);
       break;
-    case 'fav':
-      toggleFavorite(id);
-      break;
     case 'profiles':
       openProfiles();
       break;
     case 'relogin':
       openLogin(id);
+      break;
+    case 'login-retry':
+      openLogin(id, TP.login ? TP.login.mfaMode : undefined);
       break;
     case 'sync':
       syncProfile(id, false);
@@ -1111,18 +1189,6 @@ function onClick(e) {
     }
     default:
       break;
-  }
-}
-
-async function toggleFavorite(id) {
-  const c = clusterById(id);
-  if (!c) return;
-  const r = await apiJSON('PATCH', `/api/teleport/clusters/${id}`, { is_favorite: !c.is_favorite });
-  if (r.ok) {
-    c.is_favorite = !!r.data.is_favorite;
-    renderTeleportSwitcher();
-  } else {
-    notify((r.data && r.data.error) || tt('tp_failed', 'Teleport request failed'), 'error');
   }
 }
 

@@ -247,3 +247,12 @@ func TestTeleportLoginRejectsUnknownProfileBeforeUpgrade(t *testing.T) {
 		t.Fatalf("unknown profile: status = %d, want 404", rec.Code)
 	}
 }
+
+func TestTeleportLoginRejectsInvalidMFAMode(t *testing.T) {
+	srv, auth, _ := setupTeleportAPI(t, "exit 0\n")
+	id := createProfile(t, srv, auth)
+	rec := teleportCall(t, srv, auth, http.MethodGet, "/api/teleport/profiles/"+strconv.FormatInt(id, 10)+"/login/ws?mfa_mode=invalid", nil)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid mfa_mode: status = %d, want 400", rec.Code)
+	}
+}

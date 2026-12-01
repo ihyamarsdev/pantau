@@ -69,6 +69,26 @@ func TestLoginArgs(t *testing.T) {
 	}
 }
 
+func TestLoginArgsWithOptions(t *testing.T) {
+	t.Parallel()
+	base := Profile{ID: 1, Proxy: "teleport.setoranku.com:443", AuthConnector: "local", Username: "alice", TeleportCluster: "tc"}
+
+	for _, mode := range []string{"otp", "browser", "platform", "cross-platform"} {
+		got, err := LoginArgsWithOptions(base, LoginOptions{MFAMode: mode})
+		if err != nil {
+			t.Fatalf("LoginArgsWithOptions(%q) error = %v", mode, err)
+		}
+		want := []string{"login", "--proxy=teleport.setoranku.com:443", "--browser=none", "--mfa-mode=" + mode, "--auth=local", "--user=alice", "tc"}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("LoginArgsWithOptions(%q) = %q, want %q", mode, got, want)
+		}
+	}
+
+	if _, err := LoginArgsWithOptions(base, LoginOptions{MFAMode: "evil;rm"}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("invalid mfa_mode error = %v, want ErrInvalidInput", err)
+	}
+}
+
 // tsh logout without a profile home would log out every profile in the shared default home, so it runs only for a
 // profile with its own TELEPORT_HOME.
 func TestLogoutRunsOnlyForDedicatedHome(t *testing.T) {

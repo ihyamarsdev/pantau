@@ -11,13 +11,14 @@
   const DOCK_W_KEY = 'pantau_agent_dock_width';
   const DOCK_MIN_W = 300;
   const DOCK_DEFAULT_W = 400;
+  const RAIL_W = 36; // collapsed side panel: the bubble becomes a rail this wide (see #agentFab rules in 00-agent.css)
   function storedDockWidth() {
     const raw = Number(localStorage.getItem(DOCK_W_KEY));
     if (isFinite(raw) && raw >= DOCK_MIN_W) return Math.round(raw);
     return DOCK_DEFAULT_W;
   }
   const S = {
-    grants: [], enabled: false, open: false, expanded: false, docked: localStorage.getItem(MODE_KEY) === 'docked',
+    grants: [], enabled: false, open: false, expanded: false, docked: localStorage.getItem(MODE_KEY) !== 'floating', // side panel is the default
     dockWidth: storedDockWidth(), busy: false, session: null, abort: null, approvals: [], timer: null,
     msgs: [], chatT0: 0, apprT0: 0, procStart: 0, procTimer: null, phase: 'thinking', phaseDetail: '',
     fab: null, drag: null, suppressToggle: false, wired: false,
@@ -495,12 +496,12 @@
       <button id="agentFab" type="button" title="${esc(t('ag_title'))}" aria-label="${esc(t('ag_title'))}" onclick="AG.toggle()">${svgIcon('bot')}<span class="ag-badge" id="agentBadge"></span></button>
       <div id="agentPanel" role="dialog" aria-label="${esc(t('ag_title'))}">
         <div class="ag-resizer" id="agentResizer" role="separator" aria-orientation="vertical" aria-label="${esc(t('ag_resize_panel'))}"></div>
-        <div class="ag-head">${svgIcon('bot', 'icon-sm')}<span>${esc(t('ag_title'))}</span><span class="ag-sp"></span>
+        <div class="ag-head"><button type="button" class="ag-head-toggle" id="agentHeadToggle" onclick="AG.toggleHead()">${svgIcon('bot', 'icon-sm')}<span>${esc(t('ag_title'))}</span></button><span class="ag-sp"></span>
           <button class="btn btn-sm btn-ghost" onclick="AG.distill()" title="${esc(t('ag_save_kb'))}">${esc(t('ag_save_kb'))}</button>
           <button class="btn btn-sm btn-ghost" onclick="AG.newChat()">${esc(t('ag_new'))}</button>
           <button class="btn btn-sm btn-icon btn-ghost" id="agentDockToggle" onclick="AG.toggleDock()"></button>
           <button class="btn btn-sm btn-icon btn-ghost" id="agentExpand" onclick="AG.expand()"></button>
-          <button class="btn btn-sm btn-icon btn-ghost" aria-label="${esc(t('ag_close'))}" onclick="AG.toggle(false)">${svgIcon('x', 'icon-sm')}</button></div>
+          <button class="btn btn-sm btn-icon btn-ghost" id="agentClose" onclick="AG.toggle(false)"></button></div>
         <div class="ag-log" id="agentLog"></div>
         <div class="ag-ctx-bar" id="agentCtxBar" style="display:none;">
           <div class="ag-ctx-row"><span class="ag-ctx-pill" id="agentCtxPill"></span></div>
@@ -630,6 +631,10 @@
     if (S.open) setTimeout(() => $('agentInput') && $('agentInput').focus(), 30);
   };
 
+  AG.toggleHead = function () {
+    if (S.docked) AG.toggle(false);
+  };
+
   AG.toggleDock = function (force) {
     S.docked = force === undefined ? !S.docked : !!force;
     localStorage.setItem(MODE_KEY, S.docked ? 'docked' : 'floating');
@@ -644,10 +649,32 @@
     const vw = document.documentElement.clientWidth || window.innerWidth;
     const dockW = clampNum(S.dockWidth || DOCK_DEFAULT_W, DOCK_MIN_W, Math.max(DOCK_MIN_W, Math.floor(vw * 0.65)));
     document.documentElement.style.setProperty('--agent-dock-width', dockW + 'px');
+    document.documentElement.style.setProperty('--agent-dock-space', (S.open ? dockW : RAIL_W) + 'px');
     panel.classList.toggle('open', S.open);
     panel.classList.toggle('ag-docked', S.docked);
     panel.classList.toggle('ag-expanded', !S.docked && S.expanded);
+    document.body.classList.toggle('ag-docked', S.docked);
     document.body.classList.toggle('ag-docked-open', !!(S.open && S.docked));
+    const fab = $('agentFab');
+    if (fab) {
+      const fabLabel = S.docked && !S.open ? `${t('ag_expand')} ${t('ag_title')}` : t('ag_title');
+      fab.title = fabLabel;
+      fab.setAttribute('aria-label', fabLabel);
+    }
+    const headToggle = $('agentHeadToggle');
+    if (headToggle) {
+      const headLabel = S.docked ? t('ag_collapse') : '';
+      headToggle.title = headLabel;
+      headToggle.setAttribute('aria-label', headLabel || t('ag_title'));
+      headToggle.tabIndex = S.docked ? 0 : -1;
+    }
+    const closeBtn = $('agentClose');
+    if (closeBtn) {
+      const closeLabel = t(S.docked ? 'ag_collapse' : 'ag_close');
+      closeBtn.innerHTML = svgIcon(S.docked ? 'chevron-right' : 'x', 'icon-sm');
+      closeBtn.title = closeLabel;
+      closeBtn.setAttribute('aria-label', closeLabel);
+    }
     const dockBtn = $('agentDockToggle');
     if (dockBtn) {
       const dockLabel = t(S.docked ? 'ag_float' : 'ag_dock');
@@ -709,8 +736,8 @@
       panel.style.top = '';
       if (appr) {
         const dockW = clampNum(S.dockWidth || DOCK_DEFAULT_W, DOCK_MIN_W, Math.max(DOCK_MIN_W, Math.floor(vw * 0.65)));
-        const ax = S.open ? clampNum(vw - dockW - GAP - aw, PAD, vw - aw - PAD) : clampNum(S.fab.x + FAB - aw, PAD, vw - aw - PAD);
-        const ay = S.open ? clampNum(vh - 36 - band - GAP, PAD, vh - band - PAD) : clampNum(S.fab.y - GAP - band, PAD, vh - band - PAD);
+        const ax = clampNum(vw - (S.open ? dockW : RAIL_W) - GAP - aw, PAD, vw - aw - PAD);
+        const ay = clampNum(vh - 36 - band - GAP, PAD, vh - band - PAD);
         appr.style.left = Math.round(ax) + 'px';
         appr.style.top = Math.round(ay) + 'px';
       }
@@ -808,10 +835,11 @@
 
   function wirePlacement() {
     const fab = $('agentFab'), head = document.querySelector('#agentPanel .ag-head');
-    fab.addEventListener('pointerdown', dragFrom);
+    // The collapsed side panel is a fixed rail on desktop; the bubble only drags when floating (or on phones).
+    fab.addEventListener('pointerdown', (e) => { if (S.docked && window.innerWidth > 768) return; dragFrom(e); });
     if (head) head.addEventListener('pointerdown', (e) => {
       if (S.docked) return;
-      if (e.target.closest && e.target.closest('button, a, input, textarea, select')) return;
+      if (e.target.closest && e.target.closest('button:not(#agentHeadToggle), a, input, textarea, select')) return;
       dragFrom(e);
     });
     if (S.wired) return;

@@ -23,13 +23,39 @@ var ErrLoginInProgress = errors.New("a login for this profile is already running
 // ErrPTYUnsupported means this build has no PTY support. Interactive login needs a Unix system.
 var ErrPTYUnsupported = errors.New("interactive teleport login needs a Unix PTY, which this platform lacks")
 
+// LoginOptions configures optional `tsh login` flags controlled by Pantau's login UI.
+type LoginOptions struct {
+	MFAMode string // "", "otp", "browser", "platform", "cross-platform"
+}
+
+// ValidateMFAMode checks that mode is empty or one of the tsh --mfa-mode values.
+func ValidateMFAMode(mode string) error {
+	switch mode {
+	case "", "otp", "browser", "platform", "cross-platform":
+		return nil
+	default:
+		return fmt.Errorf("%w: unsupported mfa_mode %q", ErrInvalidInput, mode)
+	}
+}
+
 // LoginArgs builds the argv of `tsh login` from a profile. The client sends no arguments: every value comes from
 // the stored profile after ValidateProfile. --browser=none keeps tsh from trying to open a browser on the server.
 func LoginArgs(p Profile) ([]string, error) {
+	return LoginArgsWithOptions(p, LoginOptions{})
+}
+
+// LoginArgsWithOptions builds the argv of `tsh login` from a profile and validated LoginOptions.
+func LoginArgsWithOptions(p Profile, opts LoginOptions) ([]string, error) {
 	if err := ValidateProfile(p); err != nil {
 		return nil, err
 	}
+	if err := ValidateMFAMode(opts.MFAMode); err != nil {
+		return nil, err
+	}
 	args := []string{"login", "--proxy=" + p.Proxy, "--browser=none"}
+	if opts.MFAMode != "" {
+		args = append(args, "--mfa-mode="+opts.MFAMode)
+	}
 	if p.AuthConnector != "" {
 		args = append(args, "--auth="+p.AuthConnector)
 	}
@@ -108,7 +134,12 @@ type LoginSession struct {
 // StartLogin starts `tsh login` for a profile in a PTY of cols x rows. A zero size gets the default. The profile
 // lock is held for the whole login, so a concurrent EnsureKubeContext waits for it instead of racing the file.
 func (m *Manager) StartLogin(p Profile, cols, rows uint16) (*LoginSession, error) {
-	args, err := LoginArgs(p)
+	return m.StartLoginWithOptions(p, cols, rows, LoginOptions{})
+}
+
+// StartLoginWithOptions starts `tsh login` with validated LoginOptions in a PTY of cols x rows.
+func (m *Manager) StartLoginWithOptions(p Profile, cols, rows uint16, opts LoginOptions) (*LoginSession, error) {
+	args, err := LoginArgsWithOptions(p, opts)
 	if err != nil {
 		return nil, err
 	}

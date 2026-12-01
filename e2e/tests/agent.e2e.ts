@@ -101,6 +101,35 @@ type PageGlobals = {
   AG: { init(): void; newChat(): void; toggle(f?: boolean): void; toggleDock(f?: boolean): void };
 };
 
+// These tests drive the floating bubble; the side panel (the default) has its own test below.
+test.beforeEach(async ({ browser }) => {
+  await browser.addInitScript(() => { try { localStorage.setItem('pantau_agent_mode', 'floating'); } catch { /* about:blank has no storage */ } });
+});
+
+test('agent: by default the panel docks to the side and collapses to a rail that keeps its space', async ({ app, screen, browser }) => {
+  await browser.addInitScript(() => { try { localStorage.removeItem('pantau_agent_mode'); } catch { /* about:blank has no storage */ } });
+  await app.open('/');
+  await initApp(screen, browser);
+
+  await browser.locator('#agentFab').click();
+  await expect(browser.locator('#agentPanel.open.ag-docked')).toBeVisible();
+  await browser.locator('#agentClose').click();
+  await expect(browser.locator('#agentPanel')).toBeHidden();
+
+  const rail = (await browser.evaluate(() => {
+    const r = document.getElementById('agentFab')!.getBoundingClientRect();
+    return { w: r.width, right: r.right, vw: document.documentElement.clientWidth, docked: document.body.classList.contains('ag-docked') };
+  })) as { w: number; right: number; vw: number; docked: boolean };
+  expect(rail.docked).toBe(true);
+  expect(rail.w).toBeCloseTo(36, 0);
+  expect(Math.abs(rail.right - rail.vw)).toBeLessThan(1);
+
+  await browser.locator('#agentFab').click();
+  await expect(browser.locator('#agentPanel.open.ag-docked')).toBeVisible();
+  await browser.locator('#agentHeadToggle').click();
+  await expect(browser.locator('#agentPanel')).toBeHidden();
+});
+
 test('agent: settings configure a provider, the chat streams a tool, and an exec waits for approval', async ({ app, screen, browser }) => {
   const llm = await startFakeLLM();
   try {
