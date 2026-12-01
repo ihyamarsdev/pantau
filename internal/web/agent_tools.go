@@ -199,6 +199,10 @@ func agentDomainForContext(page string) toolDomain {
 		return domainSecurity
 	case "repos":
 		return domainRepo
+	case "secrets":
+		return domainAutomation
+	case "notes":
+		return domainCore // notes_* tools are core
 	default:
 		return domainHost
 	}

@@ -20,7 +20,7 @@ const (
 )
 
 // AgentScopeTypes are the resources a thread may be grouped under. Only host and cluster carry a scope id.
-var AgentScopeTypes = []string{"global", "host", "cluster", "docker", "ansible", "terraform"}
+var AgentScopeTypes = []string{"global", "host", "cluster", "docker", "ansible", "terraform", "notes", "secrets", "repos"}
 
 var (
 	ErrAgentThreadNotFound = errors.New("agent thread not found")

@@ -87,6 +87,27 @@ func TestLoginArgsWithOptions(t *testing.T) {
 	if _, err := LoginArgsWithOptions(base, LoginOptions{MFAMode: "evil;rm"}); !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("invalid mfa_mode error = %v, want ErrInvalidInput", err)
 	}
+
+	gotCB, err := LoginArgsWithOptions(base, LoginOptions{
+		MFAMode:  "browser",
+		BindAddr: "127.0.0.1:41005",
+		Callback: "pantau.example.com",
+	})
+	if err != nil {
+		t.Fatalf("LoginArgsWithOptions(callback) error = %v", err)
+	}
+	wantCB := []string{
+		"login", "--proxy=teleport.setoranku.com:443", "--browser=none",
+		"--mfa-mode=browser", "--bind-addr=127.0.0.1:41005", "--callback=pantau.example.com",
+		"--auth=local", "--user=alice", "tc",
+	}
+	if !reflect.DeepEqual(gotCB, wantCB) {
+		t.Fatalf("LoginArgsWithOptions(callback) = %q, want %q", gotCB, wantCB)
+	}
+
+	if _, err := LoginArgsWithOptions(base, LoginOptions{Callback: "pantau.example.com"}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("callback without bind_addr error = %v, want ErrInvalidInput", err)
+	}
 }
 
 // tsh logout without a profile home would log out every profile in the shared default home, so it runs only for a

@@ -157,6 +157,8 @@ func agentScopeFor(page string, hostID, clusterID int64) (string, int64) {
 		return "ansible", 0
 	case "terraform":
 		return "terraform", 0
+	case "notes", "secrets", "repos":
+		return strings.ToLower(strings.TrimSpace(page)), 0
 	default:
 		return "global", 0
 	}

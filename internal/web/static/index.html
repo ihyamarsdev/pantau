@@ -29,6 +29,7 @@
 <link rel="stylesheet" href="/app/scanprogress.css" />
 <link rel="stylesheet" href="/app/globe.css" />
 <link rel="stylesheet" href="/app/vault.css" />
+<link rel="stylesheet" href="/app/notes.css" />
 <style>
 @font-face { font-family: 'Inter'; src: url('/vendor/fonts/inter-latin-var.woff2') format('woff2'); font-weight: 100 900; font-style: normal; font-display: swap; }
 @font-face { font-family: 'JetBrains Mono'; src: url('/vendor/fonts/jetbrains-mono-latin-var.woff2') format('woff2'); font-weight: 100 800; font-style: normal; font-display: swap; }
@@ -4001,6 +4002,10 @@ body.side-panel-collapsed .side-panel-collapse-btn .icon { transform: rotate(180
         <svg class="icon"><use href="#i-key-round"/></svg>
         <span class="side-panel-label" data-i18n="nav_secrets">Secrets</span>
       </button>
+      <button type="button" class="side-panel-item" id="navItemNotes" onclick="switchSideNav('notes')" role="tab" aria-selected="false" title="Notes" data-i18n-title="nav_notes">
+        <svg class="icon"><use href="#i-sticky-note"/></svg>
+        <span class="side-panel-label" data-i18n="nav_notes">Notes</span>
+      </button>
     </div>
     <div class="side-panel-footer">
       <button type="button" class="side-panel-collapse-btn" id="btnSidePanelCollapse" onclick="toggleSidePanelCollapse()" title="Collapse navigation" data-i18n-title="nav_collapse_title" aria-label="Collapse navigation">
@@ -4330,6 +4335,7 @@ body.side-panel-collapsed .side-panel-collapse-btn .icon { transform: rotate(180
       </div>
       <div id="vaultStatusStrip" class="vault-status-strip"></div>
     </div>
+    <div id="sectionNotes" class="app-section" style="display:none;"><div id="notesRoot"></div></div>
     <div id="sectionTerraform" class="app-section" style="display:none;"></div>
 
   <!-- Activity Console Drawer -->
@@ -6335,6 +6341,38 @@ body.side-panel-collapsed .side-panel-collapse-btn .icon { transform: rotate(180
           <div class="set-card">
             <div class="set-header">
               <div>
+                <h4 class="set-title"><svg class="icon"><use href="#i-key-round"/></svg> <span data-i18n="gh_oauth_title">GitHub OAuth Connection</span></h4>
+                <p class="set-desc" data-i18n="gh_oauth_desc">Connect your GitHub account via OAuth App for Repository Issues, Pull Requests, AI Agent, and private backup sync.</p>
+              </div>
+              <span id="settingGhOAuthStatus" class="badge">Not connected</span>
+            </div>
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label class="form-label" data-i18n="gh_oauth_client_id">OAuth Client ID</label>
+                <input type="text" id="settingGhOAuthClientId" placeholder="Iv1.xxxxxxxxxxxx" autocomplete="off" />
+              </div>
+              <div class="form-group">
+                <label class="form-label" data-i18n="gh_oauth_client_secret">OAuth Client Secret</label>
+                <input type="password" id="settingGhOAuthSecret" placeholder="Enter Client Secret" autocomplete="new-password" />
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label" data-i18n="gh_oauth_callback">Authorization Callback URL</label>
+              <div style="display:flex;gap:8px;">
+                <input type="text" id="settingGhOAuthCallback" readonly style="font-family:var(--font-mono);font-size:var(--fs-xs);" />
+                <button type="button" class="btn btn-sm" onclick="copyGhOAuthCallback()" title="Copy"><svg class="icon icon-xs"><use href="#i-copy"/></svg></button>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
+              <button type="button" class="btn btn-sm" id="btnSaveGhOAuth" onclick="saveGitHubOAuthSettings()"><svg class="icon"><use href="#i-save"/></svg> <span data-i18n="gh_oauth_save">Save OAuth App</span></button>
+              <button type="button" class="btn btn-primary btn-sm" id="btnConnectGhOAuth" onclick="connectGitHubOAuth()"><svg class="icon"><use href="#i-link"/></svg> <span data-i18n="gh_oauth_connect">Connect with GitHub</span></button>
+              <button type="button" class="btn btn-sm" id="btnDisconnectGhOAuth" onclick="disconnectGitHubOAuth()" style="display:none;"><svg class="icon"><use href="#i-log-out"/></svg> <span data-i18n="gh_oauth_disconnect">Disconnect</span></button>
+            </div>
+          </div>
+
+          <div class="set-card">
+            <div class="set-header">
+              <div>
                 <h4 class="set-title"><svg class="icon"><use href="#i-cloud"/></svg> <span data-i18n="gh_sync_title">GitHub Sync (Private Repository)</span></h4>
                 <p class="set-desc" data-i18n="gh_sync_desc">Automated AES-256 encrypted Pantau database synchronization to GitHub periodically.</p>
               </div>
@@ -7233,5 +7271,6 @@ body.side-panel-collapsed .side-panel-collapse-btn .icon { transform: rotate(180
 <script type="module" src="/app/iacscan.js"></script>
 <script type="module" src="/app/fim.js"></script>
 <script type="module" src="/app/vault.js"></script>
+<script type="module" src="/app/notes.js"></script>
 </body>
 </html>

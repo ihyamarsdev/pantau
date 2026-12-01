@@ -21,3 +21,4 @@ internal/store/tmpdiag/
 
 # Local scratch/issue tracker (AGENTS.md); kept on disk, not versioned
 .scratch/
+/vault/

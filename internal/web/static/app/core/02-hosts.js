@@ -2396,3 +2396,5 @@ async function cloudDiscoverImport(dryRun) {
     cloudDiscoverList(true);
   }
 }
+
+export { syncLegacySSHWarn, openCloudDiscoverModal, cloudDiscoverList, cloudDiscoverImport };

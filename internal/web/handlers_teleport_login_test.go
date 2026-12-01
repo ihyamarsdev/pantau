@@ -256,3 +256,42 @@ func TestTeleportLoginRejectsInvalidMFAMode(t *testing.T) {
 		t.Fatalf("invalid mfa_mode: status = %d, want 400", rec.Code)
 	}
 }
+
+func TestTeleportLoginCallbackProxy(t *testing.T) {
+	srv, _, _ := setupTeleportAPI(t, "exit 0\n")
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("proxied:" + r.URL.Path))
+	}))
+	defer backend.Close()
+
+	portStr := strings.TrimPrefix(backend.URL, "http://127.0.0.1:")
+	port, err := strconv.Atoi(portStr)
+	if err != nil {
+		t.Fatalf("parse backend port %q: %v", portStr, err)
+	}
+
+	uuidPath := "/ec06b8ee-f97e-4416-815f-426c7a58ab3e"
+	// Without an active registration, the path 404s.
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, uuidPath, nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("unregistered callback: status = %d, want 404", rec.Code)
+	}
+
+	unregister := srv.registerTeleportCallbackPort(port)
+	srv.sniffTeleportCallbackPaths(port, "open https://pantau.example.com"+uuidPath)
+
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, uuidPath, nil))
+	if rec.Code != http.StatusOK || rec.Body.String() != "proxied:"+uuidPath {
+		t.Fatalf("registered callback: status=%d body=%q", rec.Code, rec.Body.String())
+	}
+
+	unregister()
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, uuidPath, nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("after unregister: status = %d, want 404", rec.Code)
+	}
+}

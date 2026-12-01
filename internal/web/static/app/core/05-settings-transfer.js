@@ -447,6 +447,16 @@ async function openSettingsModal(tab) {
   document.getElementById('settingGhPassphrase').value = data.snapshot_passphrase || '';
   document.getElementById('settingGhInterval').value = data.backup_interval_hours || '24';
   document.getElementById('settingGhPath').value = data.github_file_path || 'pantau-state.enc';
+  const oauthIdEl = document.getElementById('settingGhOAuthClientId');
+  if (oauthIdEl) oauthIdEl.value = data.github_oauth_client_id || '';
+  const oauthSecEl = document.getElementById('settingGhOAuthSecret');
+  if (oauthSecEl) {
+    oauthSecEl.value = '';
+    oauthSecEl.placeholder = data.github_oauth_secret_set ? t('gh_oauth_secret_keep', 'Leave empty to keep saved secret') : t('gh_oauth_secret_ph', 'Enter Client Secret');
+  }
+  const oauthCbEl = document.getElementById('settingGhOAuthCallback');
+  if (oauthCbEl) oauthCbEl.value = window.location.origin + '/api/settings/github/oauth/callback';
+  updateGhOAuthStatusUI(data.github_oauth_user || '', !!data.github_token);
   renderS3Accounts();
 
   let statusText = t('not_configured');
@@ -753,6 +763,102 @@ async function saveGitHubBackupSettings() {
     restore();
   }
 }
+
+function updateGhOAuthStatusUI(user, hasToken) {
+  const badge = document.getElementById('settingGhOAuthStatus');
+  const discBtn = document.getElementById('btnDisconnectGhOAuth');
+  if (badge) {
+    if (user) {
+      badge.className = 'badge badge-healthy';
+      badge.textContent = '@' + user;
+    } else if (hasToken) {
+      badge.className = 'badge badge-info';
+      badge.textContent = 'Token configured';
+    } else {
+      badge.className = 'badge';
+      badge.textContent = t('not_connected', 'Not connected');
+    }
+  }
+  if (discBtn) discBtn.style.display = (user || hasToken) ? '' : 'none';
+}
+
+function copyGhOAuthCallback() {
+  const el = document.getElementById('settingGhOAuthCallback');
+  if (!el || !el.value) return;
+  navigator.clipboard.writeText(el.value).then(() => showToast(t('copied', 'Copied to clipboard'), 'success'));
+}
+
+async function saveGitHubOAuthSettings() {
+  const clientId = (document.getElementById('settingGhOAuthClientId')?.value || '').trim();
+  const clientSecret = (document.getElementById('settingGhOAuthSecret')?.value || '').trim();
+  const payload = { github_oauth_client_id: clientId };
+  if (clientSecret) payload.github_oauth_client_secret = clientSecret;
+  const btn = document.getElementById('btnSaveGhOAuth');
+  const restore = SP.busy(btn, t('saving', 'Saving...'));
+  try {
+    const res = await fetch('/api/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) {
+      let msg = '';
+      try { msg = (await res.json()).error || ''; } catch (_) {}
+      showToast(t('error_prefix', 'Error: ') + (msg || res.status), 'error');
+      return false;
+    }
+    showToast(t('gh_config_saved', 'Saved'), 'success');
+    if (clientSecret) document.getElementById('settingGhOAuthSecret').value = '';
+    return true;
+  } catch (e) {
+    showToast(t('error_prefix', 'Error: ') + e.message, 'error');
+    return false;
+  } finally {
+    restore();
+  }
+}
+
+async function connectGitHubOAuth() {
+  const clientId = (document.getElementById('settingGhOAuthClientId')?.value || '').trim();
+  const clientSecret = (document.getElementById('settingGhOAuthSecret')?.value || '').trim();
+  if (clientId || clientSecret) {
+    const ok = await saveGitHubOAuthSettings();
+    if (!ok) return;
+  }
+  const res = await fetch('/api/settings/github/oauth/start?json=1');
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.url) {
+    showToast(data.error || 'Failed to start GitHub OAuth', 'error');
+    return;
+  }
+  const w = 600, h = 700;
+  const left = Math.max(0, (window.screen.width - w) / 2);
+  const top = Math.max(0, (window.screen.height - h) / 2);
+  const popup = window.open(data.url, 'pantau_github_oauth', `width=${w},height=${h},left=${left},top=${top}`);
+  if (!popup) {
+    window.location.href = data.url;
+  }
+}
+
+async function disconnectGitHubOAuth() {
+  const res = await fetch('/api/settings/github/oauth/disconnect', { method: 'POST' });
+  if (!res.ok) {
+    showToast('Failed to disconnect GitHub', 'error');
+    return;
+  }
+  showToast('GitHub disconnected', 'success');
+  openSettingsModal();
+}
+
+window.addEventListener('message', (ev) => {
+  if (ev.origin !== window.location.origin || !ev.data || ev.data.type !== 'pantau_github_oauth') return;
+  if (ev.data.ok) {
+    showToast('Connected to GitHub' + (ev.data.user ? ' as @' + ev.data.user : ''), 'success');
+    openSettingsModal();
+  } else {
+    showToast(ev.data.error || 'GitHub OAuth failed', 'error');
+  }
+});
 
 async function syncGitHubNow() {
   const btn = document.getElementById('btnSyncGhNow');

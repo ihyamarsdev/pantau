@@ -45,7 +45,7 @@ func riskTierOfTool(name string, args map[string]interface{}) agentRiskTier {
 	switch {
 	case name == "systemd_action", name == "docker_action", name == "repo_sync",
 		name == "inspect_host", name == "security_scan", name == "vpn_network_action",
-		name == "pkg_updates", name == "docker_stack_action", name == "firewall_action":
+		name == "pkg_updates", name == "docker_stack_action", name == "firewall_action", name == "notes_write":
 		return riskMutatingSafe
 	}
 	return riskReadOnly

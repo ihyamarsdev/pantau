@@ -66,7 +66,7 @@ var iacTools = []agentTool{
 		InputSchema: schema([]string{"action"}, map[string]interface{}{"action": map[string]interface{}{"type": "string", "enum": []string{"rename", "set_mode", "delete"}}, "cluster_id": pClusterID, "name": str, "kube_mode": map[string]interface{}{"type": "string", "enum": []string{"full", "no-exec", "read-only"}}}), run: toolKubeClusterAction},
 
 	// ---- Repositories
-	{Name: "repo_action", Description: "Manage the cloned Git repositories: action = clone (clones a repository into the Pantau server; auth none, or ssh with the SSH Key Library key_id), delete (removes the repository and its clone folder), move (moves it to another folder; group empty = no folder), set_auth (changes the credentials: none or ssh with key_id; a token is never accepted here), folder (where new clones are created), set_folder (moves that folder; empty = the default). Every action waits for explicit operator approval, every time.", gate: gateInfra,
+	{Name: "repo_action", Description: "Manage the cloned Git repositories: action = clone (clones a repository into the Pantau server; auth none, or ssh with key_id where 0 = Pantau's global key or >0 = an SSH Key Library entry), delete (removes the repository and its clone folder), move (moves it to another folder; group empty = no folder), set_auth (changes the credentials: none or ssh with key_id; a token is never accepted here), folder (where new clones are created), set_folder (moves that folder; empty = the default). Every action waits for explicit operator approval, every time.", gate: gateInfra,
 		InputSchema: schema([]string{"action"}, map[string]interface{}{"action": map[string]interface{}{"type": "string", "enum": []string{"clone", "delete", "move", "set_auth", "folder", "set_folder"}}, "repo_id": pRepo, "url": str, "name": str, "branch": str, "group": str, "auth": map[string]interface{}{"type": "string", "enum": []string{"none", "ssh"}}, "key_id": pKeyID}), run: toolRepoAction},
 
 	// ---- Docker Hub and self-update (read only)
@@ -2057,11 +2057,11 @@ func toolRepoAction(s *Server, r *http.Request, args map[string]interface{}) (st
 		}
 		body["auth"] = auth
 		if auth == "ssh" {
-			if id := argInt(args, "key_id"); id > 0 {
-				body["key_id"] = id
-			} else {
-				return "", fmt.Errorf("key_id (an SSH Key Library entry id) is required for ssh authentication")
+			id := argInt(args, "key_id")
+			if id < 0 {
+				return "", fmt.Errorf("key_id must be 0 (Pantau global key) or an SSH Key Library entry id")
 			}
+			body["key_id"] = id
 		}
 		if auth == "token" {
 			return "", fmt.Errorf("token authentication needs a token, which never crosses the model: ask the operator to clone it, or use ssh with a key_id")
@@ -2140,11 +2140,11 @@ func toolRepoAction(s *Server, r *http.Request, args map[string]interface{}) (st
 		}
 		body := map[string]interface{}{"auth": auth}
 		if auth == "ssh" {
-			if id := argInt(args, "key_id"); id > 0 {
-				body["key_id"] = id
-			} else {
-				return "", fmt.Errorf("key_id (an SSH Key Library entry id) is required for ssh authentication")
+			id := argInt(args, "key_id")
+			if id < 0 {
+				return "", fmt.Errorf("key_id must be 0 (Pantau global key) or an SSH Key Library entry id")
 			}
+			body["key_id"] = id
 		}
 		if auth == "token" {
 			return "", fmt.Errorf("token authentication needs a token, which never crosses the model: ask the operator to set it in Pantau")

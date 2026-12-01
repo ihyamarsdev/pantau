@@ -1,0 +1,212 @@
+/* Notes (Obsidian vault) — three panes like Obsidian. */
+#sectionNotes { padding: 0; }
+.nt-app { display: grid; grid-template-columns: 260px minmax(0, 1fr) 250px; height: calc(100vh - 110px); min-height: 480px;
+  border: 1px solid var(--card-border); border-radius: var(--radius-lg); overflow: hidden; background: var(--surface-1); }
+.nt-left, .nt-right { display: flex; flex-direction: column; min-height: 0; background: var(--bg); }
+.nt-left { border-right: 1px solid var(--card-border); }
+.nt-right { border-left: 1px solid var(--card-border); overflow: auto; padding: 8px 10px; }
+.nt-sp { flex: 1; }
+.nt-muted { color: var(--text-faint); font-size: var(--fs-sm); }
+.nt-pad { padding: 12px; }
+.nt-vault-row { padding: 8px 8px 0; }
+.nt-vault { width: 100%; background: var(--surface-2); color: var(--text); border: 1px solid var(--card-border); border-radius: var(--radius-sm); padding: 5px 8px; font-size: var(--fs-sm); }
+.nt-ribbon { display: flex; gap: 2px; padding: 6px; border-bottom: 1px solid var(--card-border); flex-wrap: wrap; }
+.nt-ib { background: none; border: 0; color: var(--text-muted); padding: 5px; border-radius: var(--radius-sm); cursor: pointer; display: inline-flex; }
+.nt-ib:hover, .nt-ib.active { background: var(--hover); color: var(--text); }
+.nt-ib.active { color: var(--accent-text); }
+
+.nt-tree { flex: 1; overflow: auto; padding: 6px 4px 40px; font-size: var(--fs-sm); outline: none; }
+.nt-tree.nt-drop, .nt-row.nt-drop { background: var(--accent-soft); }
+.nt-row { display: flex; align-items: center; gap: 4px; padding: 3px 6px 3px calc(8px + var(--d) * 14px); border-radius: var(--radius-sm);
+  cursor: pointer; color: var(--text-muted); white-space: nowrap; user-select: none; }
+.nt-row > span:first-of-type { overflow: hidden; text-overflow: ellipsis; }
+.nt-row:hover { background: var(--hover); color: var(--text); }
+.nt-row { gap: 6px; }
+.nt-row > svg { flex: none; color: var(--text-faint); }
+.nt-dir > svg { color: var(--text-muted); }
+/* Indent guide like Obsidian: one vertical line under each open folder. */
+.nt-kids { position: relative; }
+.nt-kids::before { content: ''; position: absolute; top: 0; bottom: 0; left: calc(15px + var(--d) * 14px); border-left: 1px solid var(--card-border); pointer-events: none; }
+.nt-dir { color: var(--text); }
+.nt-dir.sel { background: var(--hover); }
+.nt-file.active { background: var(--active); color: var(--text); }
+.nt-ext { margin-left: auto; font-size: 0.65rem; padding: 0 4px; border-radius: 4px; background: var(--surface-3); color: var(--text-faint); text-transform: uppercase; }
+.nt-rename { flex: 1; min-width: 0; background: var(--surface-2); color: var(--text); border: 1px solid var(--primary); border-radius: 4px; padding: 1px 4px; font: inherit; }
+.nt-err { padding: 12px; color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.5; }
+.nt-err b { color: var(--danger); }
+.nt-err p { margin-top: 6px; word-break: break-word; }
+
+.nt-search { flex: 1; display: flex; flex-direction: column; min-height: 0; padding: 8px; gap: 8px; }
+.nt-search input { width: 100%; background: var(--surface-2); color: var(--text); border: 1px solid var(--card-border); border-radius: var(--radius-sm); padding: 6px 8px; font-size: var(--fs-sm); }
+.nt-search-results { flex: 1; overflow: auto; font-size: var(--fs-sm); }
+.nt-hit { margin-bottom: 10px; }
+.nt-hit a { display: block; cursor: pointer; }
+.nt-hit-file { color: var(--text); font-weight: 600; padding: 2px 4px; }
+.nt-hit-file small, .nt-link small { color: var(--text-faint); font-weight: 400; margin-left: 6px; }
+.nt-hit-line { color: var(--text-muted); padding: 3px 6px; margin: 2px 0 2px 6px; border-left: 2px solid var(--card-border); word-break: break-word; }
+.nt-hit-line:hover { background: var(--hover); }
+.nt-hit mark, .nt-preview mark { background: rgba(245, 166, 35, 0.3); color: inherit; border-radius: 2px; }
+
+.nt-center { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.nt-tabs { display: flex; gap: 2px; padding: 6px 6px 0; background: var(--bg); border-bottom: 1px solid var(--card-border); overflow-x: auto; min-height: 36px; }
+.nt-tab { display: flex; align-items: center; gap: 6px; padding: 5px 6px 5px 12px; border-radius: var(--radius-sm) var(--radius-sm) 0 0; font-size: var(--fs-sm);
+  color: var(--text-muted); cursor: pointer; max-width: 200px; white-space: nowrap; }
+.nt-tab span { overflow: hidden; text-overflow: ellipsis; }
+.nt-tab:hover { background: var(--hover); }
+.nt-tab.active { background: var(--surface-1); color: var(--text); }
+.nt-x { background: none; border: 0; color: inherit; cursor: pointer; display: inline-flex; padding: 2px; border-radius: 4px; opacity: 0.6; }
+.nt-x:hover { background: var(--active); opacity: 1; }
+.nt-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-muted); }
+.nt-head { display: flex; align-items: center; gap: 4px; padding: 6px 12px; border-bottom: 1px solid var(--card-border); }
+.nt-title { flex: 0 1 auto; min-width: 120px; width: 60%; background: none; border: 1px solid transparent; color: var(--text-muted); font-size: var(--fs-sm); padding: 3px 6px; border-radius: var(--radius-sm); }
+.nt-title:hover, .nt-title:focus { border-color: var(--card-border); color: var(--text); outline: none; }
+.nt-body { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+.nt-editor, .nt-preview, .nt-media, .nt-empty { position: absolute; inset: 0; }
+.nt-editor .CodeMirror { height: 100%; font-family: var(--font-sans); font-size: 15px; line-height: 1.65; background: var(--surface-1); }
+.nt-editor .CodeMirror-lines { max-width: 760px; margin: 0 auto; padding: 24px 0 40vh; }
+.nt-editor .cm-header { color: var(--text); }
+.nt-editor .cm-header-1 { font-size: 1.6em; } .nt-editor .cm-header-2 { font-size: 1.35em; } .nt-editor .cm-header-3 { font-size: 1.15em; }
+.nt-editor .cm-link, .nt-editor .cm-url { color: var(--accent-text); }
+.nt-editor .cm-comment { font-family: var(--font-mono); font-size: 0.9em; }
+.nt-media, .nt-empty { display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 8px; color: var(--text-faint); padding: 20px; }
+.nt-media img, .nt-media video { max-width: 100%; max-height: 100%; }
+.nt-media iframe { width: 100%; height: 100%; border: 0; background: #fff; }
+.nt-empty h3 { color: var(--text-muted); font-size: var(--fs-md); }
+.nt-status { display: flex; gap: 14px; padding: 3px 12px; font-size: var(--fs-xs); color: var(--text-faint); border-top: 1px solid var(--card-border); background: var(--bg); white-space: nowrap; overflow: hidden; }
+
+.nt-preview { overflow: auto; padding: 24px max(24px, calc(50% - 380px)) 30vh; line-height: 1.7; font-size: 15px; color: var(--text); }
+.nt-preview h1, .nt-preview h2, .nt-preview h3, .nt-preview h4, .nt-preview h5, .nt-preview h6 { margin: 1.2em 0 0.4em; line-height: 1.3; }
+.nt-preview h1 { font-size: 1.75em; } .nt-preview h2 { font-size: 1.4em; } .nt-preview h3 { font-size: 1.2em; } .nt-preview h4 { font-size: 1.05em; }
+.nt-preview .nt-inline-title { margin-top: 0; }
+.nt-preview p { margin: 0.6em 0; }
+.nt-preview a { color: var(--accent-text); cursor: pointer; text-decoration: none; }
+.nt-preview a:hover { text-decoration: underline; }
+.nt-preview .nt-unresolved { opacity: 0.6; }
+.nt-preview code { font-family: var(--font-mono); font-size: 0.88em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; color: #f0a0a8; }
+.nt-preview pre { background: var(--code-bg); border: 1px solid var(--card-border); border-radius: var(--radius); padding: 12px 14px; overflow: auto; margin: 0.8em 0; position: relative; }
+.nt-preview pre code { background: none; padding: 0; color: var(--text); }
+.nt-preview pre[data-lang]::after { content: attr(data-lang); position: absolute; top: 4px; right: 8px; font-size: var(--fs-xs); color: var(--text-faint); }
+.nt-preview blockquote { border-left: 3px solid var(--primary); padding: 2px 14px; color: var(--text-muted); margin: 0.8em 0; }
+.nt-preview hr { border: 0; border-top: 1px solid var(--card-border); margin: 1.5em 0; }
+.nt-preview img { max-width: 100%; border-radius: var(--radius-sm); }
+.nt-preview table { border-collapse: collapse; margin: 0.8em 0; font-size: 0.92em; display: block; overflow-x: auto; }
+.nt-preview th, .nt-preview td { border: 1px solid var(--card-border); padding: 5px 10px; text-align: left; }
+.nt-preview th { background: var(--surface-2); }
+.nt-list { list-style: none; margin: 0.5em 0; padding: 0; }
+.nt-list li { position: relative; padding-left: calc(22px + var(--lvl) * 22px); margin: 2px 0; }
+.nt-list li::before { content: '•'; position: absolute; left: calc(6px + var(--lvl) * 22px); color: var(--text-faint); }
+.nt-list li.nt-ol::before { content: attr(data-n) '.'; left: calc(var(--lvl) * 22px); font-size: 0.9em; }
+.nt-list li.nt-task::before { content: none; }
+.nt-list li.nt-task { padding-left: calc(4px + var(--lvl) * 22px); }
+.nt-list input[type="checkbox"] { accent-color: var(--primary); margin-right: 4px; vertical-align: -1px; }
+.nt-done { text-decoration: line-through; color: var(--text-faint); }
+.nt-tag { display: inline-block; background: var(--accent-soft); color: var(--accent-text) !important; border-radius: var(--radius-full); padding: 0 8px; font-size: 0.85em; cursor: pointer; text-decoration: none !important; }
+.nt-embed { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--card-border); border-radius: var(--radius-sm); padding: 2px 8px; }
+.nt-props { border: 1px solid var(--card-border); border-radius: var(--radius); padding: 6px 10px; margin-bottom: 16px; font-size: var(--fs-sm); }
+.nt-props div { display: grid; grid-template-columns: 140px 1fr; gap: 8px; padding: 2px 0; }
+.nt-props div span:first-child { color: var(--text-faint); }
+.nt-math { font-family: var(--font-mono); }
+.nt-callout { --c: var(--info); border-left: 3px solid var(--c); background: color-mix(in srgb, var(--c) 10%, transparent); border-radius: var(--radius-sm); padding: 8px 14px; margin: 0.8em 0; }
+.nt-callout-title { font-weight: 600; color: var(--c); margin-bottom: 2px; }
+.nt-callout[data-type="warning"], .nt-callout[data-type="caution"], .nt-callout[data-type="attention"] { --c: var(--warning); }
+.nt-callout[data-type="danger"], .nt-callout[data-type="error"], .nt-callout[data-type="bug"], .nt-callout[data-type="failure"] { --c: var(--danger); }
+.nt-callout[data-type="success"], .nt-callout[data-type="check"], .nt-callout[data-type="done"], .nt-callout[data-type="tip"] { --c: var(--success); }
+.nt-callout[data-type="example"], .nt-callout[data-type="quote"] { --c: var(--primary); }
+
+.nt-pane { margin-bottom: 14px; font-size: var(--fs-sm); }
+.nt-pane h4 { display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-faint); margin-bottom: 6px; }
+.nt-count { margin-left: auto; font-size: var(--fs-xs); color: var(--text-faint); }
+.nt-link { display: flex; align-items: baseline; gap: 4px; padding: 3px 6px; border-radius: var(--radius-sm); color: var(--text-muted); cursor: pointer; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.nt-link:hover { background: var(--hover); color: var(--text); }
+.nt-link.nt-unresolved { opacity: 0.55; }
+.nt-link.nt-h { padding-left: calc(6px + (var(--lvl) - 1) * 12px); }
+.nt-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+
+.nt-menu { position: fixed; z-index: 3000; min-width: 200px; background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: var(--radius); box-shadow: var(--shadow-md); padding: 4px; }
+.nt-menu button { display: flex; width: 100%; align-items: center; gap: 8px; background: none; border: 0; color: var(--text); padding: 6px 10px; border-radius: var(--radius-sm); cursor: pointer; font-size: var(--fs-sm); text-align: left; }
+.nt-menu button:hover { background: var(--hover); }
+.nt-menu button.danger { color: var(--danger); }
+.nt-switcher { position: fixed; inset: 0; z-index: 2900; background: var(--overlay); align-items: flex-start; justify-content: center; padding-top: 12vh; }
+.nt-switcher-box { width: min(620px, calc(100vw - 32px)); background: var(--surface-1); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); overflow: hidden; }
+.nt-switcher-box input { width: 100%; background: none; border: 0; border-bottom: 1px solid var(--card-border); color: var(--text); padding: 14px 16px; font-size: var(--fs-md); outline: none; }
+#ntSwitcherList { max-height: 50vh; overflow: auto; padding: 4px; }
+.nt-sw-item { padding: 7px 12px; border-radius: var(--radius-sm); cursor: pointer; font-size: var(--fs-sm); display: flex; align-items: center; gap: 8px; }
+.nt-sw-item small { color: var(--text-faint); margin-left: auto; }
+.nt-sw-item.sel, .nt-sw-item:hover { background: var(--active); }
+.nt-sw-create { color: var(--accent-text); }
+
+@media (max-width: 1100px) { .nt-app { grid-template-columns: 220px minmax(0, 1fr); } .nt-right { display: none; } }
+@media (max-width: 700px) { .nt-app { grid-template-columns: minmax(0, 1fr); height: auto; } .nt-left { max-height: 40vh; border-right: 0; border-bottom: 1px solid var(--card-border); } .nt-center { height: 70vh; } }
+
+/* Border theme look (github.com/Akifyss/obsidian-border, MIT): its dark palette (accent hsl 232 40% 60%)
+   remapped onto Pantau's tokens inside the Notes section, plus its floating editor card, red bold,
+   orange italic, dotted code background and pill tags. */
+#notesRoot {
+  --b-h: 232;
+  --bg: hsl(var(--b-h) 8% 15.3%);              /* background-secondary */
+  --surface-1: hsl(var(--b-h) 8% 16.7%);       /* background-primary */
+  --surface-2: hsl(var(--b-h) 8% 19.2%);       /* background-primary-alt */
+  --surface-3: hsl(var(--b-h) 7.4% 25%);
+  --text: hsl(var(--b-h) 15% 85%);
+  --text-muted: hsl(var(--b-h) 12% 75%);
+  --text-faint: hsl(var(--b-h) 9% 50%);
+  --card-border: hsla(var(--b-h), 16%, 54%, 0.2);
+  --border-strong: hsla(var(--b-h), 16%, 54%, 0.3);
+  --hover: hsla(var(--b-h), 12%, 40%, 0.25);
+  --active: hsla(var(--b-h), 40%, 60%, 0.18);
+  --primary: hsl(var(--b-h) 40% 60%);
+  --accent-text: hsl(229 41% 69%);
+  --accent-soft: hsla(var(--b-h), 40%, 60%, 0.1);
+  --b-red: rgb(255 120 129); --b-orange: rgb(251 187 131); --b-blue: rgb(137 189 244); --b-green: rgb(124 211 124);
+  --b-dots: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4' viewBox='0 0 4 4'%3E%3Cpath fill='%23ffffff' fill-opacity='0.12' d='M1 3h1v1H1V3zm2-2h1v1H3V1z'%3E%3C/path%3E%3C/svg%3E");
+  --code-bg: var(--b-dots);
+}
+#notesRoot .nt-app { background: hsl(var(--b-h) 7.4% 20.8%); border-color: var(--card-border); gap: 0; }
+#notesRoot .nt-left, #notesRoot .nt-right { background: transparent; border: 0; }
+#notesRoot .nt-center { margin: 6px 0; background: var(--surface-1); border: 1px solid var(--card-border); border-radius: 10px; overflow: hidden;
+  box-shadow: 0 1px 2px rgba(0,0,0,.12), 0 3.4px 6.7px rgba(0,0,0,.18), 0 -1px 0 0 hsla(var(--b-h), 16%, 54%, 0.3); }
+#notesRoot .nt-tabs { background: transparent; border-bottom: 1px solid var(--card-border); padding: 5px 6px; gap: 4px; }
+#notesRoot .nt-tab { border-radius: 6px; color: var(--text-faint); }
+#notesRoot .nt-tab.active { background: var(--hover); color: var(--text-muted); }
+#notesRoot .nt-head, #notesRoot .nt-status { border-color: transparent; background: transparent; }
+#notesRoot .nt-file.active { background: var(--active); color: var(--text); border-radius: 6px; }
+#notesRoot .nt-row, #notesRoot .nt-link, #notesRoot .nt-ib { border-radius: 6px; }
+
+#notesRoot .nt-preview { font-size: 16px; line-height: 1.5; color: var(--text); padding-top: 32px; }
+#notesRoot .nt-preview h1, #notesRoot .nt-inline-title { font-size: 1.5em; font-weight: 700; line-height: 1.2; }
+#notesRoot .nt-preview h2 { font-size: 1.425em; font-weight: 675; line-height: 1.2; }
+#notesRoot .nt-preview h3 { font-size: 1.35em; font-weight: 650; }
+#notesRoot .nt-preview h4 { font-size: 1.275em; font-weight: 625; }
+#notesRoot .nt-preview h5 { font-size: 1.2em; font-weight: 600; }
+#notesRoot .nt-preview h6 { font-size: 1.125em; font-weight: 575; }
+#notesRoot .nt-preview .nt-inline-title { font-size: 2em; margin-bottom: 0.5em; }
+#notesRoot .nt-preview strong { color: var(--b-red); font-weight: 600; }
+#notesRoot .nt-preview em { color: var(--b-orange); }
+#notesRoot .nt-preview a[href^="http"] { color: var(--b-blue); }
+#notesRoot .nt-preview code { background: var(--b-dots); color: var(--text-muted); border-radius: 4px; font-size: 0.875em; }
+#notesRoot .nt-preview pre { background: var(--b-dots); border: 0; border-radius: 6px; }
+#notesRoot .nt-preview blockquote { background: var(--b-dots); border-left-color: var(--primary); color: inherit; padding: 8px 14px; border-radius: 0 4px 4px 0; }
+#notesRoot .nt-preview table { font-size: 0.9em; }
+#notesRoot .nt-preview th, #notesRoot .nt-preview td { border-color: var(--card-border); padding: 6px 12px; }
+#notesRoot .nt-preview th { background: var(--b-dots); font-weight: 600; }
+#notesRoot .nt-preview hr { border-top-color: var(--card-border); }
+#notesRoot .nt-preview mark { background: rgba(255, 208, 0, 0.4); }
+#notesRoot .nt-tag { background: hsla(var(--b-h), 40%, 60%, 0.1); border: 1px solid hsla(var(--b-h), 40%, 60%, 0.15); padding: 0.1em 0.65em; border-radius: 2em; }
+#notesRoot .nt-list input[type="checkbox"] { accent-color: var(--b-green); }
+#notesRoot .nt-callout { border-left: 0; border-radius: 6px; padding: 12px 12px 12px 24px; }
+#notesRoot .nt-props { border: 0; background: var(--b-dots); border-radius: 6px; }
+
+/* Source view: same fonts and colours as the rendered note, so the editor is not a plain code view. */
+#notesRoot .nt-editor .CodeMirror { background: var(--surface-1); color: var(--text); font-size: 16px; line-height: 1.5; }
+#notesRoot .nt-editor .CodeMirror-cursor { border-left-color: var(--text); }
+#notesRoot .nt-editor .cm-header { color: var(--text); font-weight: 700; }
+#notesRoot .nt-editor .cm-header-1 { font-size: 1.5em; } #notesRoot .nt-editor .cm-header-2 { font-size: 1.425em; } #notesRoot .nt-editor .cm-header-3 { font-size: 1.35em; }
+#notesRoot .nt-editor .cm-formatting-header, #notesRoot .nt-editor .cm-formatting-list, #notesRoot .nt-editor .cm-formatting-quote,
+#notesRoot .nt-editor .cm-hr, #notesRoot .nt-editor .cm-meta { color: var(--text-faint); }
+#notesRoot .nt-editor .cm-strong { color: var(--b-red); }
+#notesRoot .nt-editor .cm-em { color: var(--b-orange); }
+#notesRoot .nt-editor .cm-quote { color: var(--text-muted); }
+#notesRoot .nt-editor .cm-link { color: var(--accent-text); } #notesRoot .nt-editor .cm-url { color: var(--text-faint); }
+#notesRoot .nt-editor .cm-comment { color: var(--text-muted); background: var(--b-dots); }
+#notesRoot .nt-editor .cm-variable-2, #notesRoot .nt-editor .cm-variable-3, #notesRoot .nt-editor .cm-keyword { color: var(--text); }
+#notesRoot .nt-chip { display: inline-block; background: var(--hover); border-radius: 4px; padding: 0 6px; margin: 1px 0; }

@@ -94,6 +94,12 @@ body.ag-docked-open #agentFab { display: none; }
 .ag-form { position: relative; display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--card-border); align-items: flex-end; }
 .ag-form.ag-busy::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: linear-gradient(90deg, transparent, var(--primary), transparent); background-size: 200% 100%; animation: ag-shimmer 1.4s linear infinite; }
 .ag-form textarea { flex: 1; resize: none; min-height: 38px; max-height: 120px; }
+.ag-mention { position: absolute; left: 10px; right: 10px; bottom: calc(100% - 4px); z-index: 5; max-height: 260px; overflow-y: auto; background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.35); padding: 4px; }
+.ag-mention-item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; font-size: 12px; min-width: 0; }
+.ag-mention-item.active, .ag-mention-item:hover { background: var(--surface-2, rgba(127,127,127,.15)); }
+.ag-mention-kind { flex: none; font-size: 10px; text-transform: uppercase; letter-spacing: .04em; opacity: .6; width: 46px; }
+.ag-mention-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ag-mention-empty { padding: 6px 8px; font-size: 12px; opacity: .6; }
 @keyframes ag-pulse-wave { 0%, 80%, 100% { opacity: .28; transform: scale(.8); } 40% { opacity: 1; transform: scale(1.15); } }
 @keyframes ag-shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
 @keyframes ag-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }

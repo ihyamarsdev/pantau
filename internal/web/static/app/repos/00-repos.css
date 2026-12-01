@@ -94,3 +94,30 @@
 .rp-group-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 4px; background: transparent; border: 0; border-bottom: 1px solid var(--card-border); color: var(--text); font: inherit; cursor: pointer; text-align: left; }
 .rp-group-head:hover { background: var(--surface-2); }
 .rp-group-name { font-weight: 600; font-size: var(--fs-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+
+/* Remote Forge (Issues & Pull Requests) */
+.rp-fg-tabs { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--border); padding-bottom: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+.rp-fg-tab { background: none; border: 1px solid transparent; border-radius: var(--radius-sm); padding: 5px 12px; font-size: var(--fs-sm); font-weight: 500; color: var(--text-muted); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.rp-fg-tab:hover { color: var(--text); background: var(--surface-2); }
+.rp-fg-tab.active { color: var(--text); background: var(--surface-2); border-color: var(--border); font-weight: 600; }
+.rp-fg-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+.rp-fg-filters { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.rp-fg-list { border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; max-height: 56vh; overflow-y: auto; }
+.rp-fg-item { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 10px 12px; border-bottom: 1px solid var(--border); cursor: pointer; background: var(--surface-1); width: 100%; text-align: left; border-left: 0; border-right: 0; border-top: 0; color: inherit; font: inherit; }
+.rp-fg-item:last-child { border-bottom: none; }
+.rp-fg-item:hover { background: var(--surface-2); }
+.rp-fg-item-title { font-weight: 600; font-size: var(--fs-md); color: var(--text); margin-bottom: 3px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.rp-fg-item-meta { font-size: var(--fs-xs); color: var(--text-muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rp-fg-detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+.rp-fg-detail-title { font-size: var(--fs-lg); font-weight: 600; color: var(--text); margin: 0; }
+.rp-fg-body-box { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 12px; font-size: var(--fs-sm); white-space: pre-wrap; word-break: break-word; margin-bottom: 14px; max-height: 220px; overflow-y: auto; }
+.rp-fg-section { margin-top: 14px; }
+.rp-fg-section-title { font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); margin-bottom: 8px; }
+.rp-fg-comment { border: 1px solid var(--border); border-radius: var(--radius-md); padding: 10px 12px; margin-bottom: 8px; background: var(--surface-1); }
+.rp-fg-comment-head { font-size: var(--fs-xs); color: var(--text-muted); margin-bottom: 4px; display: flex; justify-content: space-between; }
+.rp-fg-comment-body { font-size: var(--fs-sm); white-space: pre-wrap; word-break: break-word; }
+.rp-fg-diff { border: 1px solid var(--border); border-radius: var(--radius-md); margin-bottom: 8px; overflow: hidden; }
+.rp-fg-diff-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; background: var(--surface-2); font-size: var(--fs-xs); font-family: var(--font-mono); border-bottom: 1px solid var(--border); }
+.rp-fg-diff-patch { margin: 0; padding: 8px 10px; font-size: 11px; font-family: var(--font-mono); overflow-x: auto; max-height: 200px; white-space: pre; background: var(--surface-1); }
+.rp-fg-actions-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; padding: 8px 10px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-md); }

@@ -29,7 +29,20 @@
     en: {
       ag_title: 'AI Agent', ag_ask: 'Ask agent', ag_new: 'New chat', ag_close: 'Close', ag_expand: 'Expand', ag_collapse: 'Collapse', ag_send: 'Send',
       ag_dock: 'Dock to side', ag_float: 'Float window', ag_resize_panel: 'Resize AI panel',
-      ag_ctx_global: 'Fleet', ag_ctx_host: 'Host', ag_ctx_kube: 'K8s', ag_ctx_pod: 'Pod', ag_ctx_docker: 'Docker', ag_ctx_ansible: 'Ansible', ag_ctx_terraform: 'TF',
+      ag_ctx_global: 'Fleet', ag_ctx_host: 'Host', ag_ctx_kube: 'K8s', ag_ctx_pod: 'Pod', ag_ctx_docker: 'Docker', ag_ctx_ansible: 'Ansible', ag_ctx_terraform: 'TF', ag_ctx_notes: 'Notes', ag_ctx_secrets: 'Secrets', ag_ctx_repos: 'Repos',
+      ag_chip_summarize: 'Summarize Note', ag_chip_related: 'Find Related', ag_chip_verify: 'Verify vs Infra',
+      ag_chip_audit: 'Audit Secrets', ag_chip_sync: 'Check Sync Drift', ag_chip_rotate: 'Suggest Rotation',
+      ag_chip_repo_status: 'Repo Status', ag_chip_issues: 'Open Issues & PRs',
+      ag_qp_notes_sum: 'Read my Obsidian note "{target}" (vault {vault}) with notes_read, follow its important links, and summarize it.',
+      ag_qp_notes_related: 'Search my Obsidian vault {vault} for notes related to "{target}" and list them with one line each.',
+      ag_qp_notes_verify: 'Read note "{target}" (vault {vault}), compare it with the running infrastructure, and list what is outdated or missing. Do not change anything until I confirm.',
+      ag_qp_secrets_audit: 'List the Pantau vault secret keys and templates and flag unused, stale or duplicated keys. Never reveal secret values.',
+      ag_qp_secrets_sync: 'Check the vault sync targets for drift or failed syncs and explain the cause.',
+      ag_qp_secrets_rotate: 'Suggest which vault secrets should be rotated and a safe rotation order. Do not change anything until I confirm.',
+      ag_qp_repos_status: 'Summarize the cloned Git repositories: branch, last sync, and anything out of date.',
+      ag_qp_repos_issues: 'List open issues and pull requests of the cloned repositories and highlight what needs attention.',
+      ag_qp_repos_fix: 'Suggest safe fixes for problems in the cloned repositories. Do not change anything until I confirm.',
+      ag_mention_none: 'No match', ag_mention_hint: 'Type @ to add context (host, cluster, playbook, tf, note, repo, secret)',
       ag_chip_explain: 'Explain Error', ag_chip_diagnose: 'Diagnose Resource', ag_chip_fix: 'Suggest Safe Fix', ag_chip_drift: 'Analyze Drift/Plan',
       ag_qp_host_explain: 'Check recent errors, failed systemd units, and active alerts on host "{target}" (id {id}). Explain the root cause.',
       ag_qp_host_diag: 'Diagnose CPU, memory, disk, and top processes on host "{target}" (id {id}). Summarize any bottlenecks.',
@@ -122,7 +135,20 @@
     id: {
       ag_title: 'Agen AI', ag_ask: 'Tanya agent', ag_new: 'Chat baru', ag_close: 'Tutup', ag_expand: 'Perluas', ag_collapse: 'Perkecil', ag_send: 'Kirim',
       ag_dock: 'Dok ke sisi kanan', ag_float: 'Mode melayang', ag_resize_panel: 'Ubah ukuran panel AI',
-      ag_ctx_global: 'Fleet', ag_ctx_host: 'Host', ag_ctx_kube: 'K8s', ag_ctx_pod: 'Pod', ag_ctx_docker: 'Docker', ag_ctx_ansible: 'Ansible', ag_ctx_terraform: 'TF',
+      ag_ctx_global: 'Fleet', ag_ctx_host: 'Host', ag_ctx_kube: 'K8s', ag_ctx_pod: 'Pod', ag_ctx_docker: 'Docker', ag_ctx_ansible: 'Ansible', ag_ctx_terraform: 'TF', ag_ctx_notes: 'Notes', ag_ctx_secrets: 'Secrets', ag_ctx_repos: 'Repo',
+      ag_chip_summarize: 'Ringkas Catatan', ag_chip_related: 'Cari Terkait', ag_chip_verify: 'Cocokkan Infra',
+      ag_chip_audit: 'Audit Secret', ag_chip_sync: 'Cek Drift Sinkron', ag_chip_rotate: 'Saran Rotasi',
+      ag_chip_repo_status: 'Status Repo', ag_chip_issues: 'Issue & PR Terbuka',
+      ag_qp_notes_sum: 'Baca catatan Obsidian saya "{target}" (vault {vault}) dengan notes_read, ikuti tautan pentingnya, lalu ringkas.',
+      ag_qp_notes_related: 'Cari catatan di vault Obsidian {vault} yang berkaitan dengan "{target}" dan daftarkan masing-masing dalam satu baris.',
+      ag_qp_notes_verify: 'Baca catatan "{target}" (vault {vault}), bandingkan dengan infrastruktur yang berjalan, lalu sebutkan apa yang usang atau kurang. Jangan ubah apa pun sebelum saya setujui.',
+      ag_qp_secrets_audit: 'Daftarkan kunci secret dan template vault Pantau, lalu tandai kunci yang tidak dipakai, usang, atau duplikat. Jangan pernah tampilkan nilai secret.',
+      ag_qp_secrets_sync: 'Periksa target sinkron vault untuk drift atau sinkron yang gagal dan jelaskan penyebabnya.',
+      ag_qp_secrets_rotate: 'Sarankan secret vault mana yang perlu dirotasi dan urutan rotasi yang aman. Jangan ubah apa pun sebelum saya setujui.',
+      ag_qp_repos_status: 'Ringkas repositori Git yang di-clone: branch, sinkron terakhir, dan apa yang tertinggal.',
+      ag_qp_repos_issues: 'Daftarkan issue dan pull request terbuka dari repositori yang di-clone dan soroti yang perlu perhatian.',
+      ag_qp_repos_fix: 'Sarankan perbaikan aman untuk masalah di repositori yang di-clone. Jangan ubah apa pun sebelum saya setujui.',
+      ag_mention_none: 'Tidak ada yang cocok', ag_mention_hint: 'Ketik @ untuk menambah konteks (host, cluster, playbook, tf, catatan, repo, secret)',
       ag_chip_explain: 'Jelaskan Error', ag_chip_diagnose: 'Diagnosa Resource', ag_chip_fix: 'Saran Perbaikan Aman', ag_chip_drift: 'Analisis Drift/Plan',
       ag_qp_host_explain: 'Periksa error terbaru, unit systemd yang gagal, dan alert aktif pada host "{target}" (id {id}). Jelaskan akar masalahnya.',
       ag_qp_host_diag: 'Diagnosa CPU, memori, disk, dan proses teratas pada host "{target}" (id {id}). Ringkas bottleneck yang ditemukan.',
@@ -300,6 +326,14 @@
       const title = open ? cleanText('tfDrawerTitle') : '';
       const target = title || 'Terraform';
       ctx = { type: 'terraform', scope_type: 'terraform', scope_id: 0, icon: 'terraform', label: title ? t('ag_ctx_terraform') + ': ' + title : t('ag_ctx_terraform'), target };
+    } else if (page === 'notes') {
+      const ns = window.Notes && window.Notes.state ? window.Notes.state() : {};
+      const target = ns.cur || 'Notes';
+      ctx = { type: 'notes', scope_type: 'notes', scope_id: 0, icon: 'file', label: ns.cur ? t('ag_ctx_notes') + ': ' + ns.cur.split('/').pop().replace(/\.md$/i, '') : t('ag_ctx_notes'), target, vault: ns.vault || '' };
+    } else if (page === 'secrets') {
+      ctx = { type: 'secrets', scope_type: 'secrets', scope_id: 0, icon: 'key-round', label: t('ag_ctx_secrets'), target: 'Secrets' };
+    } else if (page === 'repos') {
+      ctx = { type: 'repos', scope_type: 'repos', scope_id: 0, icon: 'git-branch', label: t('ag_ctx_repos'), target: 'Repositories' };
     } else {
       ctx = { type: 'global', scope_type: 'global', scope_id: 0, icon: 'globe', label: t('ag_ctx_global'), target: 'Fleet' };
     }
@@ -313,7 +347,11 @@
   }
 
   function chipsForContext(ctx) {
-    const vars = { target: ctx.target, id: ctx.scope_id };
+    const vars = { target: ctx.target, id: ctx.scope_id, vault: ctx.vault || '' };
+    const set = (pairs) => pairs.map(([l, q]) => ({ label: t(l), prompt: fill(t(q), vars) }));
+    if (ctx.type === 'notes') return set([['ag_chip_summarize', 'ag_qp_notes_sum'], ['ag_chip_related', 'ag_qp_notes_related'], ['ag_chip_verify', 'ag_qp_notes_verify']]);
+    if (ctx.type === 'secrets') return set([['ag_chip_audit', 'ag_qp_secrets_audit'], ['ag_chip_sync', 'ag_qp_secrets_sync'], ['ag_chip_rotate', 'ag_qp_secrets_rotate']]);
+    if (ctx.type === 'repos') return set([['ag_chip_repo_status', 'ag_qp_repos_status'], ['ag_chip_issues', 'ag_qp_repos_issues'], ['ag_chip_fix', 'ag_qp_repos_fix']]);
     if (ctx.type === 'host') {
       return [
         { label: t('ag_chip_explain'), prompt: fill(t('ag_qp_host_explain'), vars) },
@@ -508,7 +546,8 @@
           <div class="ag-chips" id="agentChips"></div>
         </div>
         <form class="ag-form" onsubmit="AG.submit(event)">
-          <textarea id="agentInput" rows="1" placeholder="${esc(t('ag_ph'))}" onkeydown="AG.key(event)"></textarea>
+          <div class="ag-mention" id="agentMention" role="listbox" style="display:none;"></div>
+          <textarea id="agentInput" rows="1" placeholder="${esc(t('ag_ph'))}" title="${esc(t('ag_mention_hint'))}" onkeydown="AG.key(event)" oninput="AG.mentionInput()" onblur="setTimeout(AG.mentionClose, 150)"></textarea>
           <button class="btn btn-primary btn-sm" id="agentSend" type="submit">${svgIcon('send', 'icon-sm')}</button>
         </form>
       </div>
@@ -875,8 +914,118 @@
   };
 
   AG.key = function (e) {
+    if (mentionKey(e)) return;
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); AG.submit(e); }
   };
+
+  /* ---------- @ mentions: pick a host, cluster, note, repo or secret key as context ---------- */
+  const M = { items: null, at: 0, list: [], sel: 0, start: -1 };
+
+  // Candidates load once per minute; a source that fails (Obsidian closed, no vault access) is just left out.
+  async function mentionItems() {
+    if (M.items && Date.now() - M.at < 60000) return M.items;
+    const get = (u) => fetch(u).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    const ns = window.Notes && window.Notes.state ? window.Notes.state() : {};
+    let vault = ns.vault || '';
+    if (!vault) { try { vault = (JSON.parse(localStorage.getItem('pantau_notes_v1')) || {}).vault || ''; } catch (e) { /* storage blocked */ } }
+    const [tree, repos, secrets, playbooks, workspaces, clusters] = await Promise.all([
+      ns.files && ns.files.length ? { files: ns.files } : get('/api/obsidian/tree?' + new URLSearchParams({ vault })),
+      get('/api/repos'), get('/api/vault/secrets'), get('/api/ansible/playbooks'), get('/api/terraform/workspaces'), get('/api/kube/clusters')
+    ]);
+    const out = [];
+    (typeof allRawHosts !== 'undefined' ? allRawHosts || [] : []).forEach((h) => h && h.name && out.push({ kind: 'host', name: h.name, icon: 'server' }));
+    ((clusters && clusters.clusters) || []).forEach((c) => c && c.name && out.push({ kind: 'cluster', name: c.name, icon: 'boxes' }));
+    ((playbooks && playbooks.playbooks) || []).forEach((p) => p && p.name && out.push({ kind: 'playbook', name: p.name, icon: 'ansible' }));
+    ((workspaces && workspaces.workspaces) || []).forEach((w) => w && w.name && out.push({ kind: 'tf', name: w.name, icon: 'terraform' }));
+    ((tree && tree.files) || []).filter((p) => /\.md$/i.test(p)).forEach((p) => out.push({ kind: 'note', name: p, icon: 'file' }));
+    ((repos && repos.repos) || []).forEach((r) => out.push({ kind: 'repo', name: r.name, icon: 'git-branch' }));
+    (Array.isArray(secrets) ? secrets : []).forEach((s) => s.key && out.push({ kind: 'secret', name: s.key, icon: 'key-round' }));
+    M.items = out; M.at = Date.now();
+    return out;
+  }
+
+  function mentionClose() {
+    M.start = -1; M.list = [];
+    const box = $('agentMention');
+    if (box) box.style.display = 'none';
+  }
+
+  async function mentionInput() {
+    const inp = $('agentInput');
+    if (!inp) return;
+    const before = inp.value.slice(0, inp.selectionStart);
+    const m = before.match(/(^|\s)@([^\s@]*)$/);
+    if (!m) { mentionClose(); return; }
+    M.start = before.length - m[2].length - 1;
+    const q = m[2].toLowerCase();
+    const items = await mentionItems();
+    if (M.start < 0) return; // closed while loading
+    M.list = mentionFilter(items, q);
+    M.sel = 0;
+    mentionRender();
+  }
+
+  // mentionFilter balances kinds so many hosts never crowd out notes, repos and secrets: "kind:" narrows to one
+  // kind, otherwise each kind gets a few slots, prefix matches first, the current page's kind on top.
+  const MENTION_PAGE_KIND = { notes: 'note', repos: 'repo', secrets: 'secret', kube: 'cluster', hosts: 'host', ansible: 'playbook', terraform: 'tf' };
+  function mentionFilter(items, q) {
+    const kinds = ['host', 'cluster', 'playbook', 'tf', 'note', 'repo', 'secret'];
+    const c = q.indexOf(':');
+    const only = c > 0 && kinds.includes(q.slice(0, c)) ? q.slice(0, c) : '';
+    const term = only ? q.slice(c + 1) : q;
+    const score = (it) => {
+      const n = it.name.toLowerCase(), b = n.split('/').pop();
+      if (!term) return 1;
+      if (b.startsWith(term) || n.startsWith(term)) return 3;
+      if (n.includes(term)) return 2;
+      return (it.kind + ':' + n).includes(term) ? 1 : 0;
+    };
+    const hits = items.filter((it) => (!only || it.kind === only)).map((it) => ({ it, s: score(it) })).filter((x) => x.s > 0);
+    hits.sort((a, b) => b.s - a.s);
+    if (only) return hits.slice(0, 50).map((x) => x.it);
+    const first = MENTION_PAGE_KIND[typeof currentSideNav === 'string' ? currentSideNav : ''] || '';
+    const order = first ? [first].concat(kinds.filter((k) => k !== first)) : kinds;
+    return order.flatMap((k) => hits.filter((x) => x.it.kind === k).slice(0, k === first ? 8 : 4).map((x) => x.it));
+  }
+
+  function mentionRender() {
+    const box = $('agentMention');
+    if (!box) return;
+    box.style.display = 'block';
+    box.innerHTML = M.list.length
+      ? M.list.map((it, i) => `<div class="ag-mention-item${i === M.sel ? ' active' : ''}" data-i="${i}" role="option" aria-selected="${i === M.sel}">${svgIcon(it.icon, 'icon-sm')}<span class="ag-mention-kind">${esc(it.kind)}</span><span class="ag-mention-name">${esc(it.name)}</span></div>`).join('')
+      : `<div class="ag-mention-empty">${esc(t('ag_mention_none'))}</div>`;
+    box.querySelectorAll('.ag-mention-item').forEach((el) => {
+      el.addEventListener('mousedown', (e) => { e.preventDefault(); mentionPick(Number(el.dataset.i)); });
+    });
+  }
+
+  function mentionPick(i) {
+    const it = M.list[i], inp = $('agentInput');
+    if (!it || !inp || M.start < 0) return;
+    const token = '@' + it.kind + ':' + (/\s/.test(it.name) ? '"' + it.name + '"' : it.name) + ' ';
+    const caret = inp.selectionStart;
+    inp.value = inp.value.slice(0, M.start) + token + inp.value.slice(caret);
+    const pos = M.start + token.length;
+    inp.setSelectionRange(pos, pos);
+    mentionClose();
+    inp.focus();
+  }
+
+  // mentionKey handles navigation keys while the picker is open; true means the key was consumed.
+  function mentionKey(e) {
+    if (M.start < 0) return false;
+    if (e.key === 'Escape') { e.preventDefault(); mentionClose(); return true; }
+    if (!M.list.length) return false;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      M.sel = (M.sel + (e.key === 'ArrowDown' ? 1 : M.list.length - 1)) % M.list.length;
+      mentionRender();
+      return true;
+    }
+    if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') { e.preventDefault(); mentionPick(M.sel); return true; }
+    return false;
+  }
 
   function setBusy(b) {
     S.busy = b;
@@ -906,9 +1055,12 @@
     const text = inp.value.trim();
     if (!text) return;
     inp.value = '';
+    mentionClose();
     send(text);
   };
 
+  AG.mentionInput = mentionInput;
+  AG.mentionClose = mentionClose;
   AG.getContext = function () { return S.ctx || detectContext(); };
 
   /** Open the chat and send a message (used by the "Ask agent" buttons and Command Palette). */

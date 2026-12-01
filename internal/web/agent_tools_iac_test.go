@@ -430,8 +430,8 @@ func TestIacRepoAction(t *testing.T) {
 	if out, isErr := callTool(t, srv, "repo_action", `{"action":"clone","url":"https://example.com/x.git","auth":"token"}`); !isErr {
 		t.Fatalf("a token clone must be refused: %s", out)
 	}
-	if out, isErr := callTool(t, srv, "repo_action", `{"action":"clone","url":"git@example.com:x/y.git","auth":"ssh"}`); !isErr || !strings.Contains(out, "key_id") {
-		t.Fatalf("an ssh clone without a key id must be refused: %s", out)
+	if out, isErr := callTool(t, srv, "repo_action", `{"action":"clone","url":"git@example.com:x/y.git","auth":"ssh","key_id":-1}`); !isErr || !strings.Contains(out, "key_id") {
+		t.Fatalf("an ssh clone with negative key id must be refused: %s", out)
 	}
 	if pendingCount(srv) != 0 {
 		t.Fatal("a refused clone must not ask the operator")

@@ -4,8 +4,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"regexp"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -91,7 +96,20 @@ func (s *Server) handleWSTeleportLogin(w http.ResponseWriter, r *http.Request, p
 	}()
 	ws.SetReadLimit(teleportWSReadLimit)
 
-	session, err := mgr.StartLoginWithOptions(teleportProfileOf(p), cols, rows, teleport.LoginOptions{MFAMode: mfaMode})
+	opts := teleport.LoginOptions{MFAMode: mfaMode}
+	var cbPort int
+	var unregisterCB func()
+	if (mfaMode == "" || mfaMode == "browser" || mfaMode == "sso") && r.Host != "" {
+		if pPort, perr := allocateLoopbackPort(); perr == nil {
+			cbPort = pPort
+			opts.BindAddr = fmt.Sprintf("127.0.0.1:%d", cbPort)
+			opts.Callback = r.Host
+			unregisterCB = s.registerTeleportCallbackPort(cbPort)
+			defer unregisterCB()
+		}
+	}
+
+	session, err := mgr.StartLoginWithOptions(teleportProfileOf(p), cols, rows, opts)
 	if err != nil {
 		_ = conn.writeJSON(map[string]interface{}{"type": "error", "code": teleportLoginErrorCode(err), "error": err.Error()})
 		return
@@ -103,10 +121,16 @@ func (s *Server) handleWSTeleportLogin(w http.ResponseWriter, r *http.Request, p
 	go func() {
 		defer close(readerDone)
 		buf := make([]byte, 4096)
+		var sniffBuf string
 		for {
 			n, rerr := session.Read(buf)
-			if n > 0 && conn.write(websocket.BinaryMessage, buf[:n]) != nil {
-				return
+			if n > 0 {
+				if cbPort > 0 {
+					sniffBuf = s.sniffTeleportCallbackPaths(cbPort, sniffBuf+string(buf[:n]))
+				}
+				if conn.write(websocket.BinaryMessage, buf[:n]) != nil {
+					return
+				}
 			}
 			if rerr != nil {
 				return
@@ -196,4 +220,95 @@ func teleportLoginErrorCode(err error) string {
 	default:
 		return "LOGIN_FAILED"
 	}
+}
+
+var teleportUUIDPathRe = regexp.MustCompile(`^/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+var teleportCallbackURLRe = regexp.MustCompile(`https?://[^\s<>"']*(/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})`)
+
+func allocateLoopbackPort() (int, error) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return 0, err
+	}
+	port := ln.Addr().(*net.TCPAddr).Port
+	_ = ln.Close()
+	return port, nil
+}
+
+func (s *Server) registerTeleportCallbackPort(port int) func() {
+	s.teleportCBMu.Lock()
+	if s.teleportCBPorts == nil {
+		s.teleportCBPorts = make(map[int]struct{})
+	}
+	if s.teleportCBPaths == nil {
+		s.teleportCBPaths = make(map[string]int)
+	}
+	s.teleportCBPorts[port] = struct{}{}
+	s.teleportCBMu.Unlock()
+
+	return func() {
+		s.teleportCBMu.Lock()
+		delete(s.teleportCBPorts, port)
+		for path, p := range s.teleportCBPaths {
+			if p == port {
+				delete(s.teleportCBPaths, path)
+			}
+		}
+		s.teleportCBMu.Unlock()
+	}
+}
+
+func (s *Server) sniffTeleportCallbackPaths(port int, buf string) string {
+	for _, m := range teleportCallbackURLRe.FindAllStringSubmatch(buf, -1) {
+		if len(m) >= 2 {
+			s.teleportCBMu.Lock()
+			if _, ok := s.teleportCBPorts[port]; ok {
+				s.teleportCBPaths[m[1]] = port
+			}
+			s.teleportCBMu.Unlock()
+		}
+	}
+	if len(buf) > 1024 {
+		return buf[len(buf)-512:]
+	}
+	return buf
+}
+
+func (s *Server) lookupTeleportCallbackPort(path string) (int, bool) {
+	s.teleportCBMu.Lock()
+	defer s.teleportCBMu.Unlock()
+	if port, ok := s.teleportCBPaths[path]; ok {
+		if _, active := s.teleportCBPorts[port]; active {
+			return port, true
+		}
+	}
+	for regPath, port := range s.teleportCBPaths {
+		if strings.HasPrefix(path, regPath+"/") {
+			if _, active := s.teleportCBPorts[port]; active {
+				return port, true
+			}
+		}
+	}
+	if (path == "/callback" || teleportUUIDPathRe.MatchString(path)) && len(s.teleportCBPorts) == 1 {
+		for port := range s.teleportCBPorts {
+			return port, true
+		}
+	}
+	return 0, false
+}
+
+// tryProxyTeleportLoginCallback forwards tsh's browser/Passkey login redirect & callback paths to the active
+// loopback listener on 127.0.0.1:<port> so browser MFA works even when Pantau is accessed remotely.
+func (s *Server) tryProxyTeleportLoginCallback(w http.ResponseWriter, r *http.Request) bool {
+	port, ok := s.lookupTeleportCallbackPort(r.URL.Path)
+	if !ok {
+		return false
+	}
+	target, err := url.Parse(fmt.Sprintf("http://127.0.0.1:%d", port))
+	if err != nil {
+		return false
+	}
+	proxy := httputil.NewSingleHostReverseProxy(target)
+	proxy.ServeHTTP(w, r)
+	return true
 }

@@ -61,11 +61,22 @@ func (s *Server) repoGitSource(r *store.GitRepo) (*ansible.GitSource, error) {
 	case "token":
 		g.Token = r.Token
 	case "ssh":
-		key, err := s.db.GetSSHKey(r.KeyID)
-		if err != nil || key == nil {
-			return nil, fmt.Errorf("ssh key %d no longer exists in the SSH Key Library", r.KeyID)
+		if r.KeyID == 0 {
+			globalKey, err := s.db.GetSetting("ssh_private_key")
+			if err != nil {
+				return nil, fmt.Errorf("get global ssh key: %w", err)
+			}
+			if strings.TrimSpace(globalKey) == "" {
+				return nil, errors.New("Pantau global SSH key is not configured")
+			}
+			g.PrivateKey = strings.TrimSpace(globalKey)
+		} else {
+			key, err := s.db.GetSSHKey(r.KeyID)
+			if err != nil || key == nil {
+				return nil, fmt.Errorf("ssh key %d no longer exists in the SSH Key Library", r.KeyID)
+			}
+			g.PrivateKey = strings.TrimSpace(key.PrivateKey)
 		}
-		g.PrivateKey = strings.TrimSpace(key.PrivateKey)
 	}
 	return g, nil
 }
@@ -107,7 +118,15 @@ func (s *Server) checkRepoCredentials(auth, token string, keyID int64, gitURL st
 			return errors.New("token authentication requires an https:// git url")
 		}
 	case "ssh":
-		if k, err := s.db.GetSSHKey(keyID); err != nil || k == nil {
+		if keyID < 0 {
+			return errors.New("invalid SSH key id")
+		}
+		if keyID == 0 {
+			globalKey, err := s.db.GetSetting("ssh_private_key")
+			if err != nil || strings.TrimSpace(globalKey) == "" {
+				return errors.New("Pantau global SSH key is not configured")
+			}
+		} else if k, err := s.db.GetSSHKey(keyID); err != nil || k == nil {
 			return errors.New("select an SSH key from the SSH Key Library")
 		}
 	default:
@@ -337,7 +356,7 @@ func (s *Server) handleRepoRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, err := strconv.ParseInt(parts[0], 10, 64)
-	if err != nil || id <= 0 || len(parts) > 2 {
+	if err != nil || id <= 0 || len(parts) > 4 {
 		http.NotFound(w, r)
 		return
 	}
@@ -351,8 +370,20 @@ func (s *Server) handleRepoRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sub := ""
-	if len(parts) == 2 {
+	if len(parts) >= 2 {
 		sub = parts[1]
+	}
+	if sub == "issues" {
+		s.handleRepoIssues(w, r, repo, parts[2:])
+		return
+	}
+	if sub == "pulls" {
+		s.handleRepoPulls(w, r, repo, parts[2:])
+		return
+	}
+	if len(parts) > 2 {
+		http.NotFound(w, r)
+		return
 	}
 	switch sub {
 	case "":

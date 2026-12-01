@@ -84,9 +84,10 @@ func TestReposValidation(t *testing.T) {
 		"bad name":        {"url": "https://h.example/o/r.git", "name": "../x"},
 		"bad branch":      {"url": "https://h.example/o/r.git", "branch": "--x"},
 		"token missing":   {"url": "https://h.example/o/r.git", "auth": "token"},
-		"token over ssh":  {"url": "git@h.example:o/r.git", "auth": "token", "token": "t"},
-		"ssh without key": {"url": "git@h.example:o/r.git", "auth": "ssh"},
-		"unknown auth":    {"url": "https://h.example/o/r.git", "auth": "magic"},
+		"token over ssh":   {"url": "git@h.example:o/r.git", "auth": "token", "token": "t"},
+		"ssh unknown key":  {"url": "git@h.example:o/r.git", "auth": "ssh", "key_id": 99999},
+		"ssh negative key": {"url": "git@h.example:o/r.git", "auth": "ssh", "key_id": -1},
+		"unknown auth":     {"url": "https://h.example/o/r.git", "auth": "magic"},
 	} {
 		if rec := doRepoReq(t, srv, auth, http.MethodPost, "/api/repos", body); rec.Code != http.StatusBadRequest {
 			t.Errorf("%s: got %d %s, want 400", name, rec.Code, rec.Body.String())
@@ -227,6 +228,58 @@ func TestRepoFolderSetting(t *testing.T) {
 	}
 	if code, r := call(http.MethodPut, "/api/repos/folder", map[string]string{"folder": ""}); code != http.StatusOK || r["custom"] != false {
 		t.Errorf("reset folder: %d %v", code, r)
+	}
+}
+
+func TestRepoGlobalSSHKey(t *testing.T) {
+	t.Parallel()
+	srv, call, bare := newReposServer(t)
+	globalPriv, err := srv.db.GetSetting("ssh_private_key")
+	if err != nil || strings.TrimSpace(globalPriv) == "" {
+		t.Fatalf("expected global ssh_private_key in settings: %v", err)
+	}
+
+	var gotKey string
+	srv.repoClone = func(ctx context.Context, g ansible.GitSource, dir string, log io.Writer) (string, string, error) {
+		gotKey = g.PrivateKey
+		if out, err := exec.Command("git", "clone", "--branch", "main", "--", bare, dir).CombinedOutput(); err != nil {
+			return "", "", fmt.Errorf("clone: %v %s", err, out)
+		}
+		return "main", "", nil
+	}
+
+	code, repo := cloneRepo(t, call, map[string]interface{}{
+		"url": "git@git.example.com:team/global-key.git", "auth": "ssh",
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("clone with global ssh key: %d %v", code, repo)
+	}
+	if repo["auth"] != "ssh" || repo["key_id"] != float64(0) {
+		t.Errorf("repo auth = %v, key_id = %v, want ssh / 0", repo["auth"], repo["key_id"])
+	}
+	if gotKey != strings.TrimSpace(globalPriv) {
+		t.Errorf("clone did not receive Pantau global private key")
+	}
+
+	// Switch to none, then back to ssh with key_id 0, and verify repoGitSource resolves the global key.
+	id := int64(repo["id"].(float64))
+	base := fmt.Sprintf("/api/repos/%d", id)
+	if code, r := call(http.MethodPut, base, map[string]interface{}{"auth": "none"}); code != http.StatusOK || r["auth"] != "none" {
+		t.Fatalf("switch to none: %d %v", code, r)
+	}
+	if code, r := call(http.MethodPut, base, map[string]interface{}{"auth": "ssh", "key_id": 0}); code != http.StatusOK || r["auth"] != "ssh" || r["key_id"] != float64(0) {
+		t.Fatalf("switch to global ssh: %d %v", code, r)
+	}
+	stored, err := srv.db.GetGitRepo(id)
+	if err != nil || stored == nil {
+		t.Fatalf("GetGitRepo: %v", err)
+	}
+	src, err := srv.repoGitSource(stored)
+	if err != nil {
+		t.Fatalf("repoGitSource: %v", err)
+	}
+	if src.PrivateKey != strings.TrimSpace(globalPriv) {
+		t.Errorf("repoGitSource PrivateKey mismatch")
 	}
 }
 

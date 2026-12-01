@@ -222,7 +222,7 @@ func (s *Server) routeAgentDomain(ctx context.Context, c agentCfg, page, message
 		return domainAll
 	}
 	switch p {
-	case "kube", "kubernetes", "docker", "ansible", "terraform", "security", "cloudflare", "repos":
+	case "kube", "kubernetes", "docker", "ansible", "terraform", "security", "cloudflare", "repos", "notes", "secrets":
 		return agentDomainForContext(p)
 	}
 	// Generic pages ("hosts", "global", "dashboard", etc.): route by intent first, then fall back to page default.

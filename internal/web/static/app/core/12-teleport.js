@@ -941,15 +941,20 @@ function setLoginStatus(text, cls) {
 function detectLoginPrompt(tail) {
   const clean = (tail || '').trim();
   if (!clean) return null;
-  const urlMatch = clean.match(/https:\/\/[^\s<>"']+/);
-  if (urlMatch && /browser|link|open|web|sso|login|mfa/i.test(clean)) {
-    return { kind: 'browser', url: urlMatch[0], label: clean };
+  const urlMatch = clean.match(/https?:\/\/[^\s<>"']+/);
+  if (urlMatch && /browser|link|open|web|sso|login|mfa|127\.0\.0\.1|localhost/i.test(clean)) {
+    const url = urlMatch[0].replace(/[.,;)]+$/, '');
+    return { kind: 'browser', url, label: clean };
   }
   const lines = clean.split('\n').map((x) => x.trim()).filter(Boolean);
   const pwdLine = lines.find((l) => /enter password|password for/i.test(l));
   if (pwdLine) return { kind: 'password', label: pwdLine };
-  const otpLine = lines.find((l) => /otp code|enter.*code|tap any security key|verification code/i.test(l));
+  const otpLine = lines.find((l) => /otp code|enter.*code|verification code/i.test(l));
   if (otpLine) return { kind: 'otp', label: otpLine };
+  const tapOtpLine = lines.find((l) => /tap any security key.*otp|security key or enter a code/i.test(l));
+  if (tapOtpLine) return { kind: 'otp', label: tapOtpLine };
+  const keyLine = lines.find((l) => /tap any security key|tap your.*key|touch.*id|waiting for.*webauthn|insert.*security key/i.test(l));
+  if (keyLine) return { kind: 'webauthn', label: keyLine };
   const last = lines[lines.length - 1] || '';
   if ((last.endsWith(':') || last.endsWith('?') || /\[y\/n\]/i.test(last)) && !/^https?:/i.test(last)) {
     return { kind: 'text', label: last };
@@ -977,6 +982,19 @@ function renderLoginPrompt(L) {
     card.innerHTML = `<p class="tp-login-prompt">${esc(tt('tp_login_browser_hint', 'Complete authentication in the opened browser tab, then wait here.'))}</p>`
       + `<div class="tp-login-sso"><a class="btn btn-primary btn-sm" href="${esc(safeUrl)}" target="_blank" rel="noopener noreferrer">${esc(tt('tp_login_open_browser', 'Open Login / MFA in Browser'))}</a>`
       + `<code style="font-size:11px;word-break:break-all">${esc(safeUrl)}</code></div>`;
+    return;
+  }
+  if (prompt.kind === 'webauthn') {
+    card.innerHTML = `<p class="tp-login-prompt">${esc(prompt.label)}</p>`
+      + `<p class="tp-login-status">${esc(tt('tp_login_webauthn_hint', 'Waiting for a local key on the server. For Chrome Google Password Manager Passkey, switch to Browser / Passkey.'))}</p>`
+      + `<div class="tp-login-row"><button type="button" class="btn btn-primary btn-sm" id="tpSwitchBrowserBtn">${esc(tt('tp_login_switch_browser', 'Use Browser / Passkey'))}</button></div>`;
+    const swBtn = document.getElementById('tpSwitchBrowserBtn');
+    if (swBtn) {
+      swBtn.addEventListener('click', () => {
+        localStorage.setItem(TP_MFA_KEY, 'browser');
+        openLogin(L.profileId, 'browser');
+      });
+    }
     return;
   }
   const isPwd = prompt.kind === 'password';
@@ -1064,9 +1082,9 @@ function openLogin(profileId, mfaOverride) {
     + `<select id="tpLoginMfaMode">`
     + `<option value=""${mfaMode === '' ? ' selected' : ''}>${esc(tt('tp_login_mfa_auto', 'Auto (Default)'))}</option>`
     + `<option value="otp"${mfaMode === 'otp' ? ' selected' : ''}>${esc(tt('tp_login_mfa_otp', 'OTP (Authenticator)'))}</option>`
-    + `<option value="browser"${mfaMode === 'browser' ? ' selected' : ''}>${esc(tt('tp_login_mfa_browser', 'Browser (SSO / WebAuthn)'))}</option>`
-    + `<option value="platform"${mfaMode === 'platform' ? ' selected' : ''}>${esc(tt('tp_login_mfa_platform', 'Platform (Passkey / TouchID)'))}</option>`
-    + `<option value="cross-platform"${mfaMode === 'cross-platform' ? ' selected' : ''}>${esc(tt('tp_login_mfa_cross', 'Security Key (FIDO2)'))}</option>`
+    + `<option value="browser"${mfaMode === 'browser' ? ' selected' : ''}>${esc(tt('tp_login_mfa_browser', 'Browser / Passkey (Chrome / SSO)'))}</option>`
+    + `<option value="platform"${mfaMode === 'platform' ? ' selected' : ''}>${esc(tt('tp_login_mfa_platform', 'Local Platform Key (Server TouchID)'))}</option>`
+    + `<option value="cross-platform"${mfaMode === 'cross-platform' ? ' selected' : ''}>${esc(tt('tp_login_mfa_cross', 'Local Security Key (Server FIDO2)'))}</option>`
     + `</select></div>`
     + `<div id="tpLoginCard" class="tp-login-card"><p class="tp-login-prompt">${esc(tt('tp_login_connecting', 'Connecting to Teleport…'))}</p></div>`
     + `<p id="tpLoginStatus" class="tp-login-status"></p>`

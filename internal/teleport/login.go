@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"sync"
 	"time"
 )
@@ -25,17 +26,34 @@ var ErrPTYUnsupported = errors.New("interactive teleport login needs a Unix PTY,
 
 // LoginOptions configures optional `tsh login` flags controlled by Pantau's login UI.
 type LoginOptions struct {
-	MFAMode string // "", "otp", "browser", "platform", "cross-platform"
+	MFAMode  string // "", "otp", "browser", "sso", "platform", "cross-platform"
+	BindAddr string // optional "127.0.0.1:<port>" for --bind-addr
+	Callback string // optional "<host[:port]>" for --callback (requires BindAddr)
 }
 
 // ValidateMFAMode checks that mode is empty or one of the tsh --mfa-mode values.
 func ValidateMFAMode(mode string) error {
 	switch mode {
-	case "", "otp", "browser", "platform", "cross-platform":
+	case "", "otp", "browser", "sso", "platform", "cross-platform":
 		return nil
 	default:
 		return fmt.Errorf("%w: unsupported mfa_mode %q", ErrInvalidInput, mode)
 	}
+}
+
+func validateLoginNetworkOpts(opts LoginOptions) error {
+	if opts.BindAddr != "" && (strings.HasPrefix(opts.BindAddr, "-") || strings.ContainsAny(opts.BindAddr, " \t\r\n")) {
+		return fmt.Errorf("%w: invalid bind_addr", ErrInvalidInput)
+	}
+	if opts.Callback != "" {
+		if opts.BindAddr == "" {
+			return fmt.Errorf("%w: callback requires bind_addr", ErrInvalidInput)
+		}
+		if strings.HasPrefix(opts.Callback, "-") || strings.ContainsAny(opts.Callback, " \t\r\n/") {
+			return fmt.Errorf("%w: invalid callback", ErrInvalidInput)
+		}
+	}
+	return nil
 }
 
 // LoginArgs builds the argv of `tsh login` from a profile. The client sends no arguments: every value comes from
@@ -52,9 +70,18 @@ func LoginArgsWithOptions(p Profile, opts LoginOptions) ([]string, error) {
 	if err := ValidateMFAMode(opts.MFAMode); err != nil {
 		return nil, err
 	}
+	if err := validateLoginNetworkOpts(opts); err != nil {
+		return nil, err
+	}
 	args := []string{"login", "--proxy=" + p.Proxy, "--browser=none"}
 	if opts.MFAMode != "" {
 		args = append(args, "--mfa-mode="+opts.MFAMode)
+	}
+	if opts.BindAddr != "" {
+		args = append(args, "--bind-addr="+opts.BindAddr)
+	}
+	if opts.Callback != "" {
+		args = append(args, "--callback="+opts.Callback)
 	}
 	if p.AuthConnector != "" {
 		args = append(args, "--auth="+p.AuthConnector)

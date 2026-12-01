@@ -18,7 +18,7 @@ type GitRepo struct {
 	Dir       string     `json:"dir"`
 	Auth      string     `json:"auth"`   // "none" | "ssh" | "token"
 	Token     string     `json:"-"`      // secret: NEVER serialized; plaintext in SQLite like tf_workspaces.git_token
-	KeyID     int64      `json:"key_id"` // SSH Key Library entry when Auth == "ssh"
+	KeyID     int64      `json:"key_id"` // SSH Key Library entry when Auth == "ssh" (0 = Pantau global key)
 	SyncedAt  *time.Time `json:"synced_at"`
 	CreatedAt time.Time  `json:"created_at"`
 }

@@ -32,6 +32,8 @@ function rpCardHTML(r) {
     <div class="rp-meta" title="${R.esc(r.dir)}">${R.esc(r.auth)}${when ? ' · ' + R.esc(when) : ''}</div>
     <div class="rp-actions">
       <button type="button" class="btn btn-sm btn-primary" data-rp-open="${id}"${r.error ? ' disabled' : ''}>${svgIcon('folder-open', 'icon-xs')} ${R.esc(R.tx('rp_open'))}</button>
+      <button type="button" class="btn btn-sm" data-rp-issues="${id}" title="${R.esc(R.tx('rp_issues'))}">${svgIcon('circle-dot', 'icon-xs')} ${R.esc(R.tx('rp_issues'))}</button>
+      <button type="button" class="btn btn-sm" data-rp-pulls="${id}" title="${R.esc(R.tx('rp_pulls'))}">${svgIcon('git-compare', 'icon-xs')} ${R.esc(R.tx('rp_pulls'))}</button>
       <button type="button" class="btn btn-sm" data-rp-branches="${id}"${r.error ? ' disabled' : ''} title="${R.esc(R.tx('rp_br_title'))}">${svgIcon('git-branch', 'icon-xs')} ${R.esc(R.tx('rp_br_title'))}</button>
       <button type="button" class="btn btn-sm" data-rp-sync="${id}"${r.error ? ' disabled' : ''}>${svgIcon('refresh-cw', 'icon-xs')} ${R.esc(R.tx('rp_sync'))}</button>
       <button type="button" class="btn btn-sm" data-rp-copy="${id}"${r.error ? ' disabled' : ''} title="${R.esc(R.tx('rp_copy_title'))}">${svgIcon('upload', 'icon-xs')} ${R.esc(R.tx('rp_copy'))}</button>
@@ -116,9 +118,13 @@ let rpEditRepo = null; // repository whose credentials are edited; null while cl
 
 function rpAuthHTML(auth, keyId) {
   const opts = [['none', R.tx('rp_auth_none')], ['ssh', R.tx('rp_auth_ssh')], ['token', R.tx('rp_auth_token')]];
-  const keySel = rpKeys.length
-    ? `<select id="rpKey" class="form-input" style="width:100%;box-sizing:border-box;">${rpKeys.map(k => `<option value="${Number(k.id)}" ${Number(k.id) === Number(keyId) ? 'selected' : ''}>${R.esc(k.name)}</option>`).join('')}</select>`
-    : `<div class="dk-hint">${R.esc(R.tx('rp_no_keys'))}</div>`;
+  const kid = Number(keyId) || 0;
+  let keyOpts = `<option value="0"${kid === 0 ? ' selected' : ''}>${R.esc(R.tx('rp_key_global'))}</option>` +
+    rpKeys.map(k => `<option value="${Number(k.id)}"${Number(k.id) === kid ? ' selected' : ''}>${R.esc(k.name)}</option>`).join('');
+  if (kid > 0 && !rpKeys.some(k => Number(k.id) === kid)) {
+    keyOpts += `<option value="${kid}" selected>Key #${kid}</option>`;
+  }
+  const keySel = `<select id="rpKey" class="form-input" style="width:100%;box-sizing:border-box;">${keyOpts}</select>`;
   const keep = rpEditRepo && rpEditRepo.token_set;
   return R.field(R.tx('rp_f_auth'), R.select('rpAuth', opts, auth, 'Repos.authChange()'), '', true) +
     `<div id="rpKeyWrap" class="dk-full">${R.field(R.tx('rp_f_key'), keySel, '', true)}</div>` +
@@ -147,14 +153,14 @@ async function rpOpenClone(pre) {
     ${R.field(R.tx('rp_f_folder'), rpFolderInput('rpGroup', pre.group !== undefined ? pre.group : (rpFolderFilter !== 'all' && rpFolderFilter !== '__none__' ? rpFolderFilter : '')), R.tx('rp_f_folder_hint'), true)}
     ${R.field(R.tx('rp_f_name'), R.input('rpName', pre.name || '', `maxlength="64" placeholder="${R.esc(R.tx('rp_f_name_ph'))}" autocomplete="off"`))}
     ${R.field(R.tx('rp_f_branch'), R.input('rpBranch', pre.branch || '', `placeholder="${R.esc(R.tx('rp_f_branch_ph'))}" autocomplete="off"`))}
-    ${rpAuthHTML(pre.auth || (rpKeys.length ? 'ssh' : 'none'), pre.key_id || 0)}</div>`;
+    ${rpAuthHTML(pre.auth || (/^https:/i.test(pre.url || '') ? 'none' : 'ssh'), pre.key_id || 0)}</div>`;
   const go = `<button type="button" id="rpGo" class="btn btn-sm btn-primary" onclick="Repos.doClone()">${R.esc(R.tx('rp_clone_btn'))}</button>`;
   R.dlg(R.tx('rp_clone'), body, R.foot(go), 620);
   rpAuthChange();
   if (pre.auth) R.el('rpAuth').dataset.touched = '1';
   R.el('rpUrl').addEventListener('input', () => { // pick the matching auth for the URL shape while it is still untouched
     if (R.el('rpAuth').dataset.touched) return;
-    R.el('rpAuth').value = /^https:/i.test(R.val('rpUrl')) ? 'none' : (rpKeys.length ? 'ssh' : 'none');
+    R.el('rpAuth').value = /^https:/i.test(R.val('rpUrl')) ? 'none' : 'ssh';
     rpAuthChange();
   });
   R.el('rpAuth').addEventListener('change', e => { e.target.dataset.touched = '1'; });
@@ -452,6 +458,8 @@ function rpClick(ev) {
   if (d.rpClone !== undefined) return rpOpenClone();
   if (d.rpFolder !== undefined) return rpOpenFolder();
   if (d.rpOpen) return R.openEditor(Number(d.rpOpen));
+  if (d.rpIssues) return R.openForge && R.openForge(Number(d.rpIssues), 'issues');
+  if (d.rpPulls) return R.openForge && R.openForge(Number(d.rpPulls), 'pulls');
   if (d.rpMove) return rpOpenMove(Number(d.rpMove));
   if (d.rpCopy) return rpOpenCopy(Number(d.rpCopy));
   if (d.rpBranches) return rpOpenBranches(Number(d.rpBranches));

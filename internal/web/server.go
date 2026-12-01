@@ -111,6 +111,9 @@ type Server struct {
 	teleportMgr *teleport.Manager
 	// teleportLoginDone is a test seam: it runs when a Teleport login WebSocket finishes. Nil in production.
 	teleportLoginDone func(profileID int64)
+	teleportCBMu      sync.Mutex
+	teleportCBPorts   map[int]struct{}
+	teleportCBPaths   map[string]int
 	mcpForced         bool
 	inspectAllMu      sync.Mutex
 	loginScanMu       sync.Mutex
@@ -141,6 +144,10 @@ type Server struct {
 	gitProtocols      string // GIT_ALLOW_PROTOCOL for repository fetch/push; "" = https:ssh (tests: file)
 	repoClone         func(ctx context.Context, g ansible.GitSource, dir string, log io.Writer) (branch, sha string, err error)
 	repoJobs          repoJobSet
+	forgeAPIBase      string // test seam; empty derives API base from repository URL
+	ghOAuthBase       string // test seam; empty uses https://github.com
+	ghAPIBase         string // test seam; empty uses https://api.github.com
+	ghOAuthStates     sync.Map // state token -> time.Time expiry
 	globeCache        *globe.Cache
 	geoResolver       *globe.Resolver
 }
@@ -396,6 +403,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/app/globe-admin2-hires/", serveGlobeHiresChunk())
 	s.mux.HandleFunc("/app/vault.js", serveAppBundle("vault", ".js", "text/javascript; charset=utf-8"))
 	s.mux.HandleFunc("/app/vault.css", serveAppBundle("vault", ".css", "text/css; charset=utf-8"))
+	s.mux.HandleFunc("/app/notes.js", serveAppBundle("notes", ".js", "text/javascript; charset=utf-8"))
+	s.mux.HandleFunc("/app/notes.css", serveAppBundle("notes", ".css", "text/css; charset=utf-8"))
 
 	// Vendor static assets (airgapped / local cache)
 	vendorHandler := http.StripPrefix("/vendor/", http.FileServer(http.FS(vendorFS())))
@@ -459,6 +468,9 @@ func (s *Server) routes() {
 
 	// Settings & Alerts
 	s.mux.HandleFunc("/api/settings", s.authMiddleware(s.handleSettings))
+	s.mux.HandleFunc("/api/settings/github/oauth/start", s.authMiddleware(s.handleGitHubOAuthStart))
+	s.mux.HandleFunc("/api/settings/github/oauth/callback", s.authMiddleware(s.handleGitHubOAuthCallback))
+	s.mux.HandleFunc("/api/settings/github/oauth/disconnect", s.authMiddleware(s.handleGitHubOAuthDisconnect))
 	s.mux.HandleFunc("/api/settings/test-notify", s.authMiddleware(s.handleTestNotify))
 	s.mux.HandleFunc("/api/settings/regenerate-ssh-key", s.authMiddleware(s.handleRegenerateSSHKey))
 	s.mux.HandleFunc("/api/alerts", s.authMiddleware(s.handleAlerts))
@@ -600,6 +612,7 @@ func (s *Server) routes() {
 	s.registerAgentRoutes()
 	s.registerTriageRoutes()
 	s.registerVaultRoutes()
+	s.registerObsidianRoutes()
 }
 
 func (s *Server) authMiddleware(next http.HandlerFunc) http.HandlerFunc {
@@ -2683,6 +2696,9 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		ghToken, _ := s.db.GetSetting("github_token")
 		ghBranch, _ := s.db.GetSetting("github_branch")
 		ghPath, _ := s.db.GetSetting("github_file_path")
+		ghOAuthClientID, _ := s.db.GetSetting("github_oauth_client_id")
+		ghOAuthSecret, _ := s.db.GetSetting("github_oauth_client_secret")
+		ghOAuthUser, _ := s.db.GetSetting("github_oauth_user")
 		snapPass, _ := s.db.GetSetting("snapshot_passphrase")
 		backupInterval, _ := s.db.GetSetting("backup_interval_hours")
 		if backupInterval == "" {
@@ -2733,6 +2749,9 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 			"github_token":                 ghToken,
 			"github_branch":                ghBranch,
 			"github_file_path":             ghPath,
+			"github_oauth_client_id":       ghOAuthClientID,
+			"github_oauth_secret_set":      ghOAuthSecret != "",
+			"github_oauth_user":            ghOAuthUser,
 			"snapshot_passphrase":          snapPass,
 			"backup_interval_hours":        backupInterval,
 			"last_backup_time":             lastBackupTime,
@@ -2780,6 +2799,9 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			v := fmt.Sprint(rawVal)
+			if k == "github_oauth_client_secret" && strings.TrimSpace(v) == "" {
+				continue
+			}
 			if k == "poll_interval_sec" {
 				if sec, err := strconv.Atoi(v); err == nil {
 					if sec <= 0 {
@@ -3315,6 +3337,9 @@ func writeJSON(w http.ResponseWriter, status int, data interface{}) {
 
 func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/" {
+		if s.tryProxyTeleportLoginCallback(w, r) {
+			return
+		}
 		http.NotFound(w, r)
 		return
 	}

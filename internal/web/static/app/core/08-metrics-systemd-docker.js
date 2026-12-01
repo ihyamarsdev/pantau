@@ -1322,6 +1322,8 @@ function switchSideNav(section) {
   if (secShortcuts) secShortcuts.style.display = section === 'shortcuts' ? 'block' : 'none';
   const secSecrets = document.getElementById('sectionSecrets');
   if (secSecrets) secSecrets.style.display = section === 'secrets' ? 'block' : 'none';
+  const secNotes = document.getElementById('sectionNotes');
+  if (secNotes) secNotes.style.display = section === 'notes' ? 'block' : 'none';
   toggleSidePanelMobile(false);
   if (section !== 'kube') stopKubeAutorefresh();
   if (section === 'hosts') renderHosts();
@@ -1334,6 +1336,7 @@ function switchSideNav(section) {
   else if (section === 'repos') { if (window.Repos) Repos.refresh(); }
   else if (section === 'shortcuts') { if (window.Shortcuts) Shortcuts.refresh(); }
   else if (section === 'secrets') { if (window.Vault) Vault.refresh(); }
+  else if (section === 'notes') { if (window.Notes) Notes.refresh(); }
 }
 
 function updateSideNavData() {
