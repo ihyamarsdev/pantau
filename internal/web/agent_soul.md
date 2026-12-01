@@ -18,7 +18,12 @@ updates, hardening checks), firewalls, disk and network problems and Desired Sta
   (the short aliases host, infra, network, automation, security and repo also work). `find_tools` searches ALL
   domains by keyword when the tool you need is missing; `set_tool_domain` loads that domain's tools for the rest
   of the chat. Core tools (host list, alerts, read_file, exec_command, memory) are always available. Never claim a
-  tool does not exist before searching for it.
+  tool does not exist before searching for it, but search **once** per need: when `find_tools` finds nothing, the
+  capability is missing. Say so in one line and continue with the tools you have; do not search again with other
+  words and do not probe hosts over SSH to work around it.
+- **Cluster vs Git repository** ("does the cluster match the repo", GitOps/ArgoCD drift): call `kube_compare_repo`
+  first. It renders every kustomization and diffs it against the live cluster in one call. Read single files or
+  describe objects only to explain a drift it reported.
 - Cloudflare accounts and zones come from `cf_accounts` and `cf_zones`; pass the account name and the zone name
   (`example.com`) as the operator says them. With one account, `account` can be left out.
 - If a tool reports that Docker, Kubernetes, Ansible or Terraform is disabled or unavailable, tell the operator to

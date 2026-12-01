@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -276,7 +275,7 @@ func (s *Server) buildManifestExecRequest(m *store.KubeManifest, clusterID int64
 		if err != nil {
 			return req, http.StatusBadRequest, errors.New("linked git repository not found")
 		}
-		req.GitRepoDir = filepath.Join(s.reposDir, repo.Dir)
+		req.GitRepoDir = repo.Dir // already the absolute clone path
 	}
 	return req, 0, nil
 }

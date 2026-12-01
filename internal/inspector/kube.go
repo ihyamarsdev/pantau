@@ -447,6 +447,24 @@ func (ins *Inspector) KubeDescribe(hostID int64, kind, ns, name string) (string,
 	return ins.kubeQuery(hostID, cmd, "kube describe", kubeQueryTimeout)
 }
 
+var kubeKindListRe = regexp.MustCompile(`^[a-z0-9.-]+(,[a-z0-9.-]+)*$`)
+
+// KubeGetJSON returns `kubectl get <kinds> -o json`, in namespace ns, or cluster-wide when ns is empty.
+func (ins *Inspector) KubeGetJSON(hostID int64, kinds, ns string) (string, error) {
+	kinds = strings.ToLower(strings.TrimSpace(kinds))
+	if !kubeKindListRe.MatchString(kinds) {
+		return "", kubeInvalid("invalid kinds: %s", kinds)
+	}
+	cmd := "kc get " + kinds + " -o json"
+	if ns != "" {
+		if !ValidKubeNamespace(ns) {
+			return "", kubeInvalid("invalid namespace: %s", ns)
+		}
+		cmd += " -n " + shellQuote(ns)
+	}
+	return ins.kubeQuery(hostID, cmd, "kube get", kubeQueryTimeout)
+}
+
 func (ins *Inspector) KubeLogs(hostID int64, ns, pod, container string, tail int) (string, error) {
 	ns = strings.TrimSpace(ns)
 	pod = strings.TrimSpace(pod)
