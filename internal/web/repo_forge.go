@@ -189,7 +189,7 @@ func (c *forgeClient) requireToken() error {
 	if c.token == "" {
 		return &ForgeError{
 			Status:  http.StatusBadRequest,
-			Message: "HTTPS access token is required for remote write operations; configure it in repository Credentials",
+			Message: "an access token is required for remote write operations: for GitHub connect it in Settings (GitHub OAuth), otherwise set an HTTPS token in repository Credentials",
 		}
 	}
 	return nil

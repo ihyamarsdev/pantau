@@ -807,7 +807,7 @@ async function saveGitHubOAuthSettings() {
       showToast(t('error_prefix', 'Error: ') + (msg || res.status), 'error');
       return false;
     }
-    showToast(t('gh_config_saved', 'Saved'), 'success');
+    showToast(t('gh_oauth_saved', 'GitHub OAuth App saved'), 'success');
     if (clientSecret) document.getElementById('settingGhOAuthSecret').value = '';
     return true;
   } catch (e) {
@@ -1528,4 +1528,4 @@ async function copyMCPSnippet() {
   showToast(t('mcp_copied', 'Configuration copied'), 'success');
 }
 
-export { loadMCPSettings, toggleMCPEnabled, rotateMCPToken, copyMCPSnippet, switchSettingsTab, copyPubKey, loadSSHKeys, renderSSHKeys, addSSHKey, deleteSSHKey, handleSSHKeyFileSelect, checkForUpdates, applySelfUpdate, restartPantau, openSettingsModal, load2FASettings, start2FASetup, cancel2FASetup, confirmEnable2FA, disable2FA, copy2FASecret, copy2FARecoveryCodes, download2FARecoveryCodes, saveSettings, testNotification, changePassword, saveGitHubBackupSettings, syncGitHubNow, exportSnapshotPrompt, submitSnapshotExport, openRestoreModal, switchRestoreTab, doRestoreFromGitHub, doRestoreFromFile, doStartFresh, checkFreshStatus, formatBytes, openTransferDialog, submitTransfer, loadS3Accounts, renderS3Accounts, editS3Account, cancelS3Form, saveS3Account, deleteS3Account, testS3Account, updateS3UploadDest, openS3UploadDialog, submitS3Upload, openTransfersModal, cancelTransfer, switchTransfersTab, loadTransfers };
+export { loadMCPSettings, toggleMCPEnabled, rotateMCPToken, copyMCPSnippet, switchSettingsTab, copyPubKey, loadSSHKeys, renderSSHKeys, addSSHKey, deleteSSHKey, handleSSHKeyFileSelect, checkForUpdates, applySelfUpdate, restartPantau, openSettingsModal, load2FASettings, start2FASetup, cancel2FASetup, confirmEnable2FA, disable2FA, copy2FASecret, copy2FARecoveryCodes, download2FARecoveryCodes, saveSettings, testNotification, changePassword, saveGitHubBackupSettings, syncGitHubNow, saveGitHubOAuthSettings, connectGitHubOAuth, disconnectGitHubOAuth, copyGhOAuthCallback, exportSnapshotPrompt, submitSnapshotExport, openRestoreModal, switchRestoreTab, doRestoreFromGitHub, doRestoreFromFile, doStartFresh, checkFreshStatus, formatBytes, openTransferDialog, submitTransfer, loadS3Accounts, renderS3Accounts, editS3Account, cancelS3Form, saveS3Account, deleteS3Account, testS3Account, updateS3UploadDest, openS3UploadDialog, submitS3Upload, openTransfersModal, cancelTransfer, switchTransfersTab, loadTransfers };
