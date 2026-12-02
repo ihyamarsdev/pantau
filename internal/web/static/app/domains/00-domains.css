@@ -49,3 +49,11 @@
 .dm-tile-name { font-size: var(--fs-sm); font-weight: 600; }
 .dm-tile-host { font-size: var(--fs-xs); color: var(--text-muted); }
 .dm-tile-icon img { width: 20px; height: 20px; object-fit: contain; }
+/* Shortcuts section: the tile menu button shows on hover or focus (always on touch screens), group headings fold. */
+.sc-menu-btn { opacity: 0; }
+.dm-tile:hover .sc-menu-btn, .dm-tile:focus-within .sc-menu-btn { opacity: 1; }
+@media (hover: none) { .sc-menu-btn { opacity: 1; } }
+.sc-group { display: flex; align-items: center; gap: 6px; margin: 0 0 8px 0; padding: 0; background: none; border: 0; cursor: pointer; font-size: var(--fs-sm); font-weight: 600; color: var(--text-muted); }
+.sc-group:hover { color: var(--text); }
+.sc-group:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 2px; }
+.sc-group-count { font-weight: 400; }

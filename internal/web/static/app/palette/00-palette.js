@@ -55,6 +55,7 @@
       pal_containers: 'Container Shell',
       pal_playbooks: 'Ansible Playbooks',
       pal_workspaces: 'Terraform Workspaces',
+      pal_shortcuts: 'Shortcuts',
       pal_agent_ask: "Ask AI Agent: '{q}'",
       pal_agent_hint: 'Type a prompt after > or ? to send to AI Agent Side-Panel',
       pal_agent_ctx: 'Context: {ctx} · Press Enter to send',
@@ -102,6 +103,7 @@
       pal_containers: 'Shell Container',
       pal_playbooks: 'Playbook Ansible',
       pal_workspaces: 'Workspace Terraform',
+      pal_shortcuts: 'Pintasan',
       pal_agent_ask: "Tanya Agen AI: '{q}'",
       pal_agent_hint: 'Ketik prompt setelah > atau ? untuk dikirim ke Side-Panel Agen AI',
       pal_agent_ctx: 'Konteks: {ctx} · Tekan Enter untuk kirim',
@@ -257,13 +259,13 @@
   }
 
   /* ---------- external resource cache (15s TTL) ---------- */
-  const EXT = { ts: 0, loading: false, containers: [], playbooks: [], workspaces: [] };
+  const EXT = { ts: 0, loading: false, containers: [], playbooks: [], workspaces: [], shortcuts: [] };
   function refreshExt() {
     const now = Date.now();
     if (EXT.loading || (EXT.ts && now - EXT.ts < 15000)) return;
     EXT.loading = true;
     const j = (u) => fetch(u).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-    Promise.all([j('/api/docker/overview'), j('/api/ansible/playbooks'), j('/api/terraform/workspaces')]).then(([dk, pb, tf]) => {
+    Promise.all([j('/api/docker/overview'), j('/api/ansible/playbooks'), j('/api/terraform/workspaces'), j('/api/shortcuts')]).then(([dk, pb, tf, sc]) => {
       if (dk && Array.isArray(dk.hosts)) {
         const list = [];
         dk.hosts.forEach((h) => {
@@ -275,6 +277,7 @@
       }
       if (pb && Array.isArray(pb.playbooks)) EXT.playbooks = pb.playbooks;
       if (tf && Array.isArray(tf.workspaces)) EXT.workspaces = tf.workspaces;
+      if (sc && Array.isArray(sc.shortcuts)) EXT.shortcuts = sc.shortcuts;
       EXT.ts = Date.now();
       EXT.loading = false;
       if (S.open) render();
@@ -425,6 +428,21 @@
       });
     });
 
+    // Shortcuts (the Shortcuts section): only for a typed query, so up to 200 links never crowd the start list.
+    if (tk.length) EXT.shortcuts.forEach((x) => {
+      let host = x.url;
+      try { host = new URL(x.url).host; } catch (e) { /* keep the raw address */ }
+      if (scoreFields(tk, [x.name || '', host, x.group || '', 'shortcut pintasan']) < 0) return;
+      // Same target as the tile: a saved password goes through Pantau's auto login page.
+      const href = x.login_pass_set && x.id ? '/shortcut-login/' + encodeURIComponent(x.id) : x.url;
+      items.push({
+        kind: 'shortcut', group: 'shortcuts', icon: x.login_pass_set ? 'lock' : 'link',
+        title: x.name,
+        sub: host + (x.group ? ' · ' + x.group : ''),
+        run: () => window.open(href, '_blank', 'noopener,noreferrer')
+      });
+    });
+
     globalCommands().forEach((c) => {
       if (!tk.length) { items.push(c); return; }
       const sc = scoreFields(tk, [c.title]);
@@ -493,6 +511,7 @@
     : grp === 'containers' ? t('pal_containers', 'Container Shell')
     : grp === 'playbooks' ? t('pal_playbooks', 'Ansible Playbooks')
     : grp === 'workspaces' ? t('pal_workspaces', 'Terraform Workspaces')
+    : grp === 'shortcuts' ? t('pal_shortcuts', 'Shortcuts')
     : grp === 'commands' ? t('pal_commands', 'Commands')
     : t('pal_actions', 'Actions');
 

@@ -47,7 +47,8 @@ test('shortcuts: a saved password makes the tile sign in, and can be forgotten a
   await app.open('/');
   await initApp(screen, browser);
   await browser.locator('#navItemShortcuts').click();
-  await browser.locator('[data-sc-edit="0"]').click();
+  await browser.locator('[data-sc-menu="0"]').click();
+  await browser.locator('#dockerActionMenu .dropdown-item:first-child').click();
   await browser.locator('#scLoginClear').click();
   await browser.locator('#scSave').click();
   await expect(browser.locator('#sectionShortcuts a[href="https://panel.example.com"]')).toHaveCount(1);
