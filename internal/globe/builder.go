@@ -38,6 +38,8 @@ type Cache struct {
 	graph   *Graph
 	expires time.Time
 	store   Store
+	// kubeNodes is fed by the web layer's poller; the build path itself never calls a cluster.
+	kubeNodes map[int64][]KubeNode
 }
 
 func NewCache(s Store, ttl time.Duration) *Cache { return &Cache{store: s, ttl: ttl} }
@@ -48,13 +50,21 @@ func (c *Cache) Get(now time.Time) (*Graph, error) {
 	if c.graph != nil && now.Before(c.expires) {
 		return c.graph, nil
 	}
-	g, err := Build(c.store, now)
+	g, err := Build(c.store, now, c.kubeNodes)
 	if err != nil {
 		return nil, err
 	}
 	c.graph = g
 	c.expires = now.Add(c.ttl)
 	return g, nil
+}
+
+// SetKubeNodes replaces the node list of every cluster and drops the cached graph.
+func (c *Cache) SetKubeNodes(m map[int64][]KubeNode) {
+	c.mu.Lock()
+	c.kubeNodes = m
+	c.graph = nil
+	c.mu.Unlock()
 }
 
 func (c *Cache) Invalidate() {
@@ -65,7 +75,8 @@ func (c *Cache) Invalidate() {
 }
 
 // Build projects stored inventory into geo-located nodes and directed links.
-func Build(s Store, now time.Time) (*Graph, error) {
+// kubeNodes maps a kube cluster ID to its nodes; nil when none were fetched.
+func Build(s Store, now time.Time, kubeNodes map[int64][]KubeNode) (*Graph, error) {
 	g := &Graph{Nodes: []Node{}, Links: []Link{}, GeneratedAt: now}
 
 	hosts, err := s.ListHosts()
@@ -126,12 +137,12 @@ func Build(s Store, now time.Time) (*Graph, error) {
 		g.Nodes = append(g.Nodes, hostNode(s, h, alertCounts[h.ID], now))
 	}
 
-	// Kubernetes cluster markers.
+	// Kubernetes cluster markers, each with the nodes the background poller last fetched.
+	var kubeLinks []Link
 	for _, c := range clusters {
-		g.Nodes = append(g.Nodes, Node{
-			ID: "kube:" + strconv.FormatInt(c.ID, 10), Name: c.Name, Kind: "kube",
-			Status: "unknown", GeoSource: "gateway", IP: c.Server,
-		})
+		nodes, links := kubeClusterNodes(s, c, kubeNodes[c.ID], now)
+		g.Nodes = append(g.Nodes, nodes...)
+		kubeLinks = append(kubeLinks, links...)
 	}
 
 	// Deterministic micro-spiral spreading: hosts sharing the exact same
@@ -140,6 +151,7 @@ func Build(s Store, now time.Time) (*Graph, error) {
 	spreadCoLocated(g.Nodes)
 
 	// --- Links --------------------------------------------------------------
+	g.Links = append(g.Links, kubeLinks...)
 
 	// 1. Gateway -> Host (control/SSH path), with persisted latency.
 	for _, h := range hosts {

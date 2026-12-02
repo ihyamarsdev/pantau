@@ -3,6 +3,7 @@ package inspector
 // JSON output parsers for Kubernetes inspection commands.
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -108,13 +109,18 @@ func parseKubeNodes(jsonStr string) ([]KubeNode, error) {
 	nodes := make([]KubeNode, 0, len(list.Items))
 	allocatables := make(map[string]nodeAllocatableData, len(list.Items))
 	for _, item := range list.Items {
-		var internalIP string
+		var internalIP, externalIP string
 		for _, addr := range item.Status.Addresses {
-			if addr.Type == "InternalIP" {
+			switch {
+			case addr.Type == "InternalIP" && internalIP == "":
 				internalIP = addr.Address
-				break
+			case addr.Type == "ExternalIP" && externalIP == "":
+				externalIP = addr.Address
 			}
 		}
+		lbl := item.Metadata.Labels
+		region := cmp.Or(lbl["topology.kubernetes.io/region"], lbl["failure-domain.beta.kubernetes.io/region"])
+		zone := cmp.Or(lbl["topology.kubernetes.io/zone"], lbl["failure-domain.beta.kubernetes.io/zone"])
 
 		status := "Unknown"
 		for _, cond := range item.Status.Conditions {
@@ -153,6 +159,9 @@ func parseKubeNodes(jsonStr string) ([]KubeNode, error) {
 			Roles:         rolesStr,
 			Version:       item.Status.NodeInfo.KubeletVersion,
 			InternalIP:    internalIP,
+			ExternalIP:    externalIP,
+			Region:        region,
+			Zone:          zone,
 			CPU:           item.Status.Capacity.CPU,
 			Memory:        item.Status.Capacity.Memory,
 			Created:       item.Metadata.CreationTimestamp,

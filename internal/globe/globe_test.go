@@ -263,7 +263,7 @@ func TestBuildGatewayHostLinks(t *testing.T) {
 			"203.0.113.10": {Lat: 40, Lon: -74, City: "NYC", Region: "New York", ASNOrg: "Example ISP", Source: "geoip"},
 		},
 	}
-	g, err := Build(fs, time.Now())
+	g, err := Build(fs, time.Now(), nil)
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}
@@ -324,7 +324,7 @@ func TestBuildInterServerLinks(t *testing.T) {
 			{HostID: 1, WebSite: store.WebSite{Upstreams: []string{"http://203.0.113.2:8080"}}},
 		},
 	}
-	g, err := Build(fs, time.Now())
+	g, err := Build(fs, time.Now(), nil)
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}
@@ -364,7 +364,7 @@ func TestBuildTCPPeerLink(t *testing.T) {
 			{ID: 2, Name: "db", Host: "203.0.113.2", Status: "healthy"},
 		},
 	}
-	g, err := Build(fs, time.Now())
+	g, err := Build(fs, time.Now(), nil)
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}
@@ -385,7 +385,7 @@ func TestBuildCloudflareLink(t *testing.T) {
 		accounts: []store.CloudflareAccount{{ID: 9, Name: "example.com", AccountID: "acct"}},
 		domains:  []store.HostDomainSite{{HostID: 1, WebSite: store.WebSite{Domain: "www.example.com"}}},
 	}
-	g, err := Build(fs, time.Now())
+	g, err := Build(fs, time.Now(), nil)
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}
@@ -487,5 +487,51 @@ func TestHTTPLookupFallbackToIPAPI(t *testing.T) {
 	}
 	if entry.City != "Jakarta" || entry.Lat != -6.2 {
 		t.Fatalf("expected fallback to ip-api, got: %+v", entry)
+	}
+}
+
+func TestBuildKubeClusterNodes(t *testing.T) {
+	fs := &fakeStore{
+		clusters: []store.KubeCluster{{ID: 7, Name: "eks-prod"}, {ID: 8, Name: "empty"}},
+		geo:      map[string]*store.GeoIPEntry{"198.51.100.9": {Lat: 48.9, Lon: 2.35, City: "Paris", Source: "geoip"}},
+	}
+	g, err := Build(fs, time.Now(), map[int64][]KubeNode{7: {
+		{Name: "a", Status: "healthy", Region: "ap-southeast-3", Zone: "ap-southeast-3a"},
+		{Name: "b", Status: "down", IP: "198.51.100.9", Region: "mars-1"},
+		{Name: "c", Status: "healthy", IP: "10.0.0.3"},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := map[string]Node{}
+	for _, n := range g.Nodes {
+		byID[n.ID] = n
+	}
+	if a := byID["kubenode:7:a"]; a.Kind != "kube-node" || a.GeoSource != "region" || a.City != "Jakarta" || a.Region != "ap-southeast-3a" {
+		t.Errorf("region-placed node = %+v", a)
+	}
+	if b := byID["kubenode:7:b"]; b.GeoSource != "geoip" || b.City != "Paris" || b.Status != "down" {
+		t.Errorf("geoip-placed node = %+v", b)
+	}
+	if c := byID["kubenode:7:c"]; c.GeoSource != "gateway" {
+		t.Errorf("unplaceable node should fall back to gateway: %+v", c)
+	}
+	if m := byID["kube:7"]; m.Status != "down" || m.City != "Jakarta" {
+		t.Errorf("marker should take worst status and first located node's place: %+v", m)
+	}
+	if m := byID["kube:8"]; m.Status != "unknown" || m.GeoSource != "gateway" {
+		t.Errorf("cluster without nodes stays an unknown gateway marker: %+v", m)
+	}
+	links := 0
+	for _, l := range g.Links {
+		if l.Type == "k8s" && l.SourceID == "kube:7" {
+			links++
+			if l.TargetID == "kubenode:7:b" && (l.Active || l.Status != "down") {
+				t.Errorf("link to a down node = %+v", l)
+			}
+		}
+	}
+	if links != 3 {
+		t.Errorf("want 3 cluster->node links, got %d", links)
 	}
 }

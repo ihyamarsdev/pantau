@@ -417,7 +417,9 @@ func TestParseKubeNodes(t *testing.T) {
         "name": "worker-1",
         "creationTimestamp": "2026-01-16T09:30:00Z",
         "labels": {
-          "node-role.kubernetes.io/worker": ""
+          "node-role.kubernetes.io/worker": "",
+          "topology.kubernetes.io/region": "ap-southeast-3",
+          "topology.kubernetes.io/zone": "ap-southeast-3a"
         }
       },
       "spec": {
@@ -425,7 +427,8 @@ func TestParseKubeNodes(t *testing.T) {
       },
       "status": {
         "addresses": [
-          {"type": "InternalIP", "address": "192.168.1.51"}
+          {"type": "InternalIP", "address": "192.168.1.51"},
+          {"type": "ExternalIP", "address": "203.0.113.51"}
         ],
         "capacity": {
           "cpu": "16",
@@ -447,6 +450,12 @@ func TestParseKubeNodes(t *testing.T) {
 	}
 	if len(nodes) != 2 {
 		t.Fatalf("expected 2 nodes, got %d", len(nodes))
+	}
+	if w := nodes[1]; w.ExternalIP != "203.0.113.51" || w.Region != "ap-southeast-3" || w.Zone != "ap-southeast-3a" {
+		t.Errorf("worker geo fields = %q %q %q", w.ExternalIP, w.Region, w.Zone)
+	}
+	if nodes[0].ExternalIP != "" || nodes[0].Region != "" {
+		t.Errorf("master should have no external IP/region: %+v", nodes[0])
 	}
 
 	n0 := nodes[0]

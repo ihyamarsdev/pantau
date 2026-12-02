@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"pantau/internal/globe"
+	"pantau/internal/inspector"
 	"pantau/internal/store"
 )
 
@@ -117,5 +118,25 @@ func TestGlobeSetGeoOverride(t *testing.T) {
 	srv.ServeHTTP(w2, req2)
 	if w2.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 for invalid coords, got %d", w2.Code)
+	}
+}
+
+func TestGlobeKubeNodeMapping(t *testing.T) {
+	pct := 42.0
+	cases := []struct {
+		in   inspector.KubeNode
+		want globe.KubeNode
+	}{
+		{inspector.KubeNode{Name: "a", Status: "Ready", ExternalIP: "203.0.113.1", InternalIP: "10.0.0.1", CPUPercent: &pct},
+			globe.KubeNode{Name: "a", Status: "healthy", IP: "203.0.113.1", CPUPct: 42}},
+		{inspector.KubeNode{Name: "b", Status: "Ready", Unschedulable: true, InternalIP: "10.0.0.2"},
+			globe.KubeNode{Name: "b", Status: "degraded", IP: "10.0.0.2"}},
+		{inspector.KubeNode{Name: "c", Status: "NotReady"}, globe.KubeNode{Name: "c", Status: "down"}},
+		{inspector.KubeNode{Name: "d", Status: "Unknown"}, globe.KubeNode{Name: "d", Status: "unknown"}},
+	}
+	for _, c := range cases {
+		if got := globeKubeNode(c.in); got != c.want {
+			t.Errorf("globeKubeNode(%s) = %+v, want %+v", c.in.Name, got, c.want)
+		}
 	}
 }

@@ -5,11 +5,14 @@ package web
 // payload comes from a short-lived in-memory cache over stored inventory.
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"net/http"
 	"time"
 
+	"pantau/internal/globe"
+	"pantau/internal/inspector"
 	"pantau/internal/logger"
 	"pantau/internal/store"
 )
@@ -59,6 +62,83 @@ func (s *Server) StartGeoResolver(ctx context.Context) {
 			}
 		}
 	}()
+}
+
+const kubeNodePollInterval = 5 * time.Minute
+
+// StartKubeNodePoller fetches the nodes of every kubeconfig/Teleport cluster in the background and hands them to
+// the globe cache, so the Hosts globe shows where each cluster's nodes run. The globe read path never calls a cluster.
+func (s *Server) StartKubeNodePoller(ctx context.Context) {
+	if s.globeCache == nil || s.inspector == nil {
+		return
+	}
+	go func() {
+		prev := map[int64][]globe.KubeNode{}
+		ticker := time.NewTicker(kubeNodePollInterval)
+		defer ticker.Stop()
+		for {
+			prev = s.pollKubeNodes(ctx, prev)
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	}()
+}
+
+func (s *Server) pollKubeNodes(ctx context.Context, prev map[int64][]globe.KubeNode) map[int64][]globe.KubeNode {
+	clusters, err := s.db.ListKubeClusters()
+	if err != nil {
+		return prev
+	}
+	next := make(map[int64][]globe.KubeNode, len(clusters))
+	for _, c := range clusters {
+		if ctx.Err() != nil {
+			return prev
+		}
+		nodes, err := s.inspector.KubeNodes(inspector.KubeClusterTarget(c.ID))
+		if err != nil {
+			// Unreachable this round: keep the last known nodes but stop claiming they are healthy.
+			for _, n := range prev[c.ID] {
+				n.Status = "unknown"
+				next[c.ID] = append(next[c.ID], n)
+			}
+			continue
+		}
+		for _, n := range nodes {
+			kn := globeKubeNode(n)
+			if s.geoResolver != nil && kn.IP == n.ExternalIP && kn.IP != "" && !globe.KnownRegion(kn.Region) {
+				s.geoResolver.ResolveIP(ctx, kn.IP) // fills the GeoIP cache the builder reads; private IPs are skipped
+			}
+			next[c.ID] = append(next[c.ID], kn)
+		}
+	}
+	s.globeCache.SetKubeNodes(next)
+	return next
+}
+
+func globeKubeNode(n inspector.KubeNode) globe.KubeNode {
+	status := "unknown"
+	switch {
+	case n.Status == "NotReady":
+		status = "down"
+	case n.Status == "Ready" && n.Unschedulable:
+		status = "degraded"
+	case n.Status == "Ready":
+		status = "healthy"
+	}
+	kn := globe.KubeNode{
+		Name: n.Name, Status: status, Roles: n.Roles, IP: cmp.Or(n.ExternalIP, n.InternalIP),
+		Region: n.Region, Zone: n.Zone,
+	}
+	if n.CPUPercent != nil {
+		kn.CPUPct = *n.CPUPercent
+	}
+	if n.MemoryPercent != nil {
+		kn.MemPct = *n.MemoryPercent
+	}
+	return kn
 }
 
 func (s *Server) invalidateGlobe() {

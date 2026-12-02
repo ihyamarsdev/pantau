@@ -421,7 +421,7 @@
       var col = n.kind === 'gateway' ? self._rgb('--accent-text', '#9aa3f8') : self._rgb(STATUS[n.status] || '--text-muted', '#9a9aa3');
       var p = G.latLonToVec(n.lat, n.lon, PIN_ALT);
       var alert = n.active_alerts > 0 || n.status === 'degraded' || n.status === 'down';
-      var size = (n.kind === 'gateway' ? 5 : 4) + (n.id === selectedId ? 1 : 0);
+      var size = (n.kind === 'gateway' ? 5 : n.kind === 'kube-node' ? 3 : 4) + (n.id === selectedId ? 1 : 0);
       pins.push(p[0], p[1], p[2], col[0], col[1], col[2], size, alert ? 1 : 0, n.id === selectedId ? 1 : 0, (i * 0.37) % 1);
     });
     this.pinCount = nodes.length;

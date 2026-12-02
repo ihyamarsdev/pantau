@@ -213,6 +213,9 @@ type KubeNode struct {
 	Roles          string   `json:"roles"`
 	Version        string   `json:"version"`
 	InternalIP     string   `json:"internalIP"`
+	ExternalIP     string   `json:"externalIP,omitempty"`
+	Region         string   `json:"region,omitempty"` // topology.kubernetes.io/region
+	Zone           string   `json:"zone,omitempty"`   // topology.kubernetes.io/zone
 	CPU            string   `json:"cpu"`
 	Memory         string   `json:"memory"`
 	Created        string   `json:"created"`

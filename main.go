@@ -429,6 +429,8 @@ func main() {
 	if err := server.SetTeleportDataDir(teleportDataDir); err != nil {
 		logger.Error("system", "", "Teleport API disabled: "+err.Error())
 	}
+	// Kube nodes for the Hosts globe; started after the Teleport dir so Teleport clusters resolve on the first poll.
+	server.StartKubeNodePoller(ctx)
 	ansible.SetGitKnownHostsFile(filepath.Join(filepath.Dir(dbPath), "git_known_hosts"))
 	// Pantau installs the CLIs it manages into its own directory, so an update needs neither root
 	// nor a package manager and never touches the system copy in /usr/bin.
