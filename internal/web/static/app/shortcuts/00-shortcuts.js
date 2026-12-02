@@ -2,14 +2,18 @@
  * in the style of gethomepage/homepage (side navigation > Shortcuts, #sectionShortcuts).
  * Backed by GET /api/shortcuts and PUT /api/shortcuts (every change sends the whole list).
  * The tiles reuse the .dm-tile styles of domains.css and Domains.tileIcon (favicon or first letter).
+ * The order of the tiles of a group is the order of the list; groups are sorted by name.
  * Relies on index.html globals: svgIcon, escapeHtml, t, I18N, showToast, showConfirm, openModal,
- * closeModal, langRerenderHooks. */
+ * closeModal, langRerenderHooks, dockerFloatingMenu, copyTextToClipboard. */
 (function () {
   'use strict';
 
   const SC = (window.Shortcuts = {});
   // editing is the index in list of the shortcut open in the dialog, -1 for a new one.
-  const S = { list: [], loaded: false, error: '', editing: -1 };
+  // q is the filter text; collapsed holds the names of the folded groups (kept per browser).
+  const S = { list: [], loaded: false, error: '', editing: -1, q: '', collapsed: new Set() };
+  const COLLAPSED_KEY = 'pantau_sc_collapsed';
+  try { S.collapsed = new Set(JSON.parse(localStorage.getItem(COLLAPSED_KEY) || '[]')); } catch (e) { /* start unfolded */ }
 
   const esc = (s) => escapeHtml(String(s === null || s === undefined ? '' : s));
   const icon = (n, cls) => svgIcon(n, cls || 'icon-sm');
@@ -34,6 +38,12 @@
       sc_empty_title: 'No shortcuts yet',
       sc_empty_desc: 'Add the web addresses you open often: dashboards, admin panels, documentation.',
       sc_delete_confirm: 'Delete the shortcut "{name}"?',
+      sc_filter: 'Filter shortcuts ( / )',
+      sc_no_match: 'No shortcut matches "{q}"',
+      sc_actions: 'Actions',
+      sc_move_left: 'Move left',
+      sc_move_right: 'Move right',
+      sc_copy: 'Copy address',
       sc_load_failed: 'Could not load shortcuts: {why}',
       sc_save_failed: 'Could not save: {why}',
       sc_login: 'Sign in automatically',
@@ -60,6 +70,12 @@
       sc_empty_title: 'Belum ada pintasan',
       sc_empty_desc: 'Tambahkan alamat web yang sering Anda buka: dashboard, panel admin, dokumentasi.',
       sc_delete_confirm: 'Hapus pintasan "{name}"?',
+      sc_filter: 'Saring pintasan ( / )',
+      sc_no_match: 'Tidak ada pintasan yang cocok dengan "{q}"',
+      sc_actions: 'Aksi',
+      sc_move_left: 'Pindah ke kiri',
+      sc_move_right: 'Pindah ke kanan',
+      sc_copy: 'Salin alamat',
       sc_load_failed: 'Pintasan tidak dapat dimuat: {why}',
       sc_save_failed: 'Gagal menyimpan: {why}',
       sc_login: 'Masuk otomatis',
@@ -83,9 +99,25 @@
     return { ok: res.ok, status: res.status, data };
   }
 
+  function hostOf(x) {
+    try { return new URL(x.url).host; } catch (e) { return x.url; /* keep the raw address */ }
+  }
+
+  // Every word of the filter must be in the name, the host or the group.
+  function matches(x) {
+    const hay = (x.name + ' ' + hostOf(x) + ' ' + x.group).toLowerCase();
+    return S.q.toLowerCase().split(/\s+/).every((w) => hay.indexOf(w) !== -1);
+  }
+
+  // The index of the tile next to i in its own group (dir -1 left, 1 right), or -1 at the edge.
+  function neighbor(i, dir) {
+    const same = S.list.map((x, j) => j).filter((j) => S.list[j].group === S.list[i].group);
+    const j = same[same.indexOf(i) + dir];
+    return j === undefined ? -1 : j;
+  }
+
   function tile(x, i) {
-    let host = x.url;
-    try { host = new URL(x.url).host; } catch (e) { /* keep the raw address */ }
+    const host = hostOf(x);
     // A shortcut with a saved password opens Pantau's auto login page, which posts the
     // credentials to the site's own login form; the target site still sees a plain login.
     const href = x.login_pass_set && x.id ? '/shortcut-login/' + encodeURIComponent(x.id) : x.url;
@@ -97,47 +129,90 @@
         ${Domains.tileIcon(x.url, x.name)}
         <span class="dm-tile-text"><span class="dm-tile-name">${esc(x.name)}${key}</span><span class="dm-tile-host">${esc(host)}</span></span>
       </a>
-      <button class="btn btn-sm btn-icon btn-ghost" data-sc-edit="${i}" title="${esc(t('sc_edit'))}" aria-label="${esc(t('sc_edit') + ': ' + x.name)}">${icon('pencil')}</button>
-      <button class="btn btn-sm btn-icon btn-ghost" data-sc-del="${i}" title="${esc(t('sc_delete'))}" aria-label="${esc(t('sc_delete') + ': ' + x.name)}">${icon('trash-2')}</button>
+      <button type="button" class="btn btn-sm btn-icon btn-ghost sc-menu-btn" data-sc-menu="${i}" onclick="Shortcuts.menu(event, ${i})" title="${esc(t('sc_actions'))}" aria-haspopup="menu" aria-label="${esc(t('sc_actions') + ': ' + x.name)}">${icon('ellipsis-vertical')}</button>
     </div>`;
+  }
+
+  SC.menu = function (e, i) {
+    const x = S.list[i];
+    if (!x) return;
+    const left = neighbor(i, -1);
+    const right = neighbor(i, 1);
+    const swap = (j) => {
+      const list = S.list.slice();
+      [list[i], list[j]] = [list[j], list[i]];
+      save(list);
+    };
+    dockerFloatingMenu(e, 'sc_' + i, [
+      { label: t('sc_edit'), run: () => openDialog(i) },
+      // Moving a tile whose neighbours the filter hides would look random, so it is offered unfiltered only.
+      ...(S.q.trim() ? [] : [
+        { label: t('sc_move_left'), disabled: left < 0, run: () => swap(left) },
+        { label: t('sc_move_right'), disabled: right < 0, run: () => swap(right) }
+      ]),
+      { label: t('sc_copy'), run: () => copyTextToClipboard(x.url).then(() => showToast(t('copied', 'Copied!'), 'success')) },
+      null,
+      { label: t('sc_delete'), danger: true, run: async () => {
+        if (!await showConfirm({ message: fill(t('sc_delete_confirm'), { name: x.name }), confirmText: t('delete', 'Delete') })) return;
+        save(S.list.filter((_, j) => j !== i));
+      } }
+    ]);
+  };
+
+  // The tiles only: the filter box keeps its focus while they are redrawn on every keystroke.
+  function renderBody() {
+    const box = document.getElementById('scBody');
+    if (!box) return;
+    const filtering = !!S.q.trim();
+    const groups = new Map();
+    S.list.forEach((x, i) => {
+      if (filtering && !matches(x)) return;
+      if (!groups.has(x.group)) groups.set(x.group, []);
+      groups.get(x.group).push(tile(x, i));
+    });
+    if (S.error) {
+      box.innerHTML = `<div class="dm-err">${icon('circle-alert')} <span>${esc(S.error)}</span></div>`;
+    } else if (!S.list.length) {
+      box.innerHTML = `<div class="empty-state">
+        <div class="empty-state-icon">${icon('link', 'icon-xl')}</div>
+        <div class="empty-state-title">${esc(t('sc_empty_title'))}</div>
+        <div class="empty-state-desc">${esc(t('sc_empty_desc'))}</div>
+      </div>`;
+    } else if (!groups.size) {
+      box.innerHTML = `<div class="empty-state"><div class="empty-state-desc">${esc(fill(t('sc_no_match'), { q: S.q.trim() }))}</div></div>`;
+    } else {
+      // Shortcuts without a group come first (the empty name sorts before every other) and have
+      // no heading, so they cannot be folded. A filter shows its matches in folded groups too.
+      box.innerHTML = Array.from(groups.keys()).sort((a, b) => a.localeCompare(b)).map((g) => {
+        const open = filtering || !S.collapsed.has(g);
+        const head = g ? `<button type="button" class="sc-group" data-sc-group="${esc(g)}" aria-expanded="${open}">${icon('chevron-down', 'icon-xs grp-caret' + (open ? '' : ' collapsed'))}<span>${esc(g)}</span><span class="sc-group-count">${groups.get(g).length}</span></button>` : '';
+        return head + (open || !g ? `<div class="dm-tiles">${groups.get(g).join('')}</div>` : '');
+      }).join('');
+    }
   }
 
   function render() {
     const box = document.getElementById('sectionShortcuts');
     if (!box) return;
-    const groups = new Map();
-    S.list.forEach((x, i) => {
-      if (!groups.has(x.group)) groups.set(x.group, []);
-      groups.get(x.group).push(tile(x, i));
-    });
-    let body;
-    if (S.error) {
-      body = `<div class="dm-err">${icon('circle-alert')} <span>${esc(S.error)}</span></div>`;
-    } else if (!S.list.length) {
-      body = `<div class="empty-state">
-        <div class="empty-state-icon">${icon('link', 'icon-xl')}</div>
-        <div class="empty-state-title">${esc(t('sc_empty_title'))}</div>
-        <div class="empty-state-desc">${esc(t('sc_empty_desc'))}</div>
-      </div>`;
-    } else {
-      // Shortcuts without a group come first (the empty name sorts before every other).
-      body = Array.from(groups.keys()).sort((a, b) => a.localeCompare(b)).map((g) =>
-        `${g ? `<h3 style="margin:0 0 8px 0;font-size:var(--fs-sm);font-weight:600;color:var(--text-muted);">${esc(g)}</h3>` : ''}<div class="dm-tiles">${groups.get(g).join('')}</div>`).join('');
-    }
     box.innerHTML = `<div class="section-header" style="margin-bottom:20px;">
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
         <div>
           <h2 style="margin:0 0 4px 0;font-size:var(--fs-xl);font-weight:600;">${esc(t('sc_title'))}</h2>
           <p style="margin:0;color:var(--text-muted);font-size:var(--fs-sm);">${esc(t('sc_desc'))}</p>
         </div>
-        <button type="button" class="btn btn-sm btn-primary" data-sc-add style="height:34px;display:inline-flex;align-items:center;gap:6px;">${icon('plus')} <span>${esc(t('sc_add'))}</span></button>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          ${S.list.length ? `<input type="search" id="scFilter" value="${esc(S.q)}" placeholder="${esc(t('sc_filter'))}" aria-label="${esc(t('sc_filter'))}" autocomplete="off" spellcheck="false" style="height:34px;width:220px;max-width:100%;" />` : ''}
+          <button type="button" class="btn btn-sm btn-primary" data-sc-add style="height:34px;display:inline-flex;align-items:center;gap:6px;">${icon('plus')} <span>${esc(t('sc_add'))}</span></button>
+        </div>
       </div>
-    </div>${body}`;
+    </div><div id="scBody"></div>`;
+    renderBody();
   }
 
   SC.refresh = async function () {
     const r = await api('/api/shortcuts');
     S.loaded = true;
+    S.q = ''; // opening the section starts unfiltered
     S.error = r.ok ? '' : fill(t('sc_load_failed'), { why: r.data.error || ('HTTP ' + r.status) });
     if (r.ok) S.list = r.data.shortcuts || [];
     render();
@@ -230,22 +305,46 @@
     if (await save(list)) closeModal('scModal');
   });
 
-  document.addEventListener('click', async (e) => {
+  document.addEventListener('click', (e) => {
     if (e.target.closest('[data-sc-add]')) {
       openDialog(-1);
       return;
     }
-    const editBtn = e.target.closest('[data-sc-edit]');
-    if (editBtn) {
-      openDialog(parseInt(editBtn.getAttribute('data-sc-edit'), 10));
+    const head = e.target.closest('[data-sc-group]');
+    if (head) {
+      const g = head.getAttribute('data-sc-group');
+      if (!S.collapsed.delete(g)) S.collapsed.add(g);
+      try { localStorage.setItem(COLLAPSED_KEY, JSON.stringify(Array.from(S.collapsed))); } catch (err) { /* folded for this visit only */ }
+      renderBody();
+    }
+  });
+
+  document.addEventListener('input', (e) => {
+    if (e.target.id !== 'scFilter') return;
+    S.q = e.target.value;
+    renderBody();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    const filter = document.getElementById('scFilter');
+    if (!filter) return;
+    if (e.target === filter) {
+      if (e.key === 'Enter') {
+        // Opens the first match the way a click on its tile does (new tab, auto login page).
+        const first = document.querySelector('#scBody a.dm-tile-link');
+        if (first && S.q.trim()) first.click();
+      } else if (e.key === 'Escape') {
+        if (S.q) { S.q = filter.value = ''; renderBody(); } else filter.blur();
+      }
       return;
     }
-    const delBtn = e.target.closest('[data-sc-del]');
-    if (delBtn) {
-      const i = parseInt(delBtn.getAttribute('data-sc-del'), 10);
-      const x = S.list[i];
-      if (!x || !await showConfirm({ message: fill(t('sc_delete_confirm'), { name: x.name }), confirmText: t('delete', 'Delete') })) return;
-      save(S.list.filter((_, j) => j !== i));
-    }
+    // "/" focuses the filter, but only on the visible section and never while typing elsewhere
+    // (a field, the terminal, the code editor) or behind an open dialog.
+    if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || filter.offsetParent === null) return;
+    const el = e.target;
+    if (el && el.closest && el.closest('input, textarea, select, [contenteditable], .xterm, .CodeMirror')) return;
+    if (document.querySelector('.modal.open')) return;
+    e.preventDefault();
+    filter.focus();
   });
 })();
