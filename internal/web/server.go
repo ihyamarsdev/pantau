@@ -140,6 +140,8 @@ type Server struct {
 	gitEditTree       func(ctx context.Context, g ansible.GitSource) (*ansible.RepoTree, error)
 	gitEditFile       func(ctx context.Context, g ansible.GitSource, path string) (string, string, error)
 	gitEditCommit     func(ctx context.Context, g ansible.GitSource, spec ansible.CommitSpec) (*ansible.CommitResult, error)
+	notesDir          string // Pantau data directory: default notes vault is <data>/notes
+	notesMu           sync.Mutex
 	reposDir          string // default folder for new repository clones (<data>/repos); the repos_dir setting overrides it
 	gitProtocols      string // GIT_ALLOW_PROTOCOL for repository fetch/push; "" = https:ssh (tests: file)
 	repoClone         func(ctx context.Context, g ansible.GitSource, dir string, log io.Writer) (branch, sha string, err error)
@@ -612,7 +614,7 @@ func (s *Server) routes() {
 	s.registerAgentRoutes()
 	s.registerTriageRoutes()
 	s.registerVaultRoutes()
-	s.registerObsidianRoutes()
+	s.registerNotesRoutes()
 }
 
 func (s *Server) authMiddleware(next http.HandlerFunc) http.HandlerFunc {

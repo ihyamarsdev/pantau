@@ -28,6 +28,7 @@ Pantau beroperasi **100% agentless** melalui protokol standar SSH (`port 22`). S
    - [In-App Activity Console & Live Telemetry Stream](#in-app-activity-console--live-telemetry-stream)
    - [Diagnostik Jaringan Agentless & Analisis Hop](#diagnostik-jaringan-agentless--analisis-hop)
    - [Repositori (Folder Git ter-clone)](#repositori-folder-git-ter-clone)
+   - [Catatan (Vault Markdown)](#catatan-vault-markdown)
    - [Evaluasi Kelayakan Server dengan Lifecycle Assessment](#evaluasi-kelayakan-server-dengan-lifecycle-assessment)
    - [Pengelolaan Klaster Kubernetes Eksternal (EKS, GKE, AKS & Kubeconfig Mandiri)](#pengelolaan-klaster-kubernetes-eksternal-eks-gke-aks--kubeconfig-mandiri)
    - [Pengelolaan Cloudflare via REST API v4](#pengelolaan-cloudflare-via-rest-api-v4)
@@ -1249,6 +1250,21 @@ Pantau mendukung pembaruan paket perangkat lunak secara agentless langsung dari 
 - **Pilihan Mode**: Mendukung pembaruan penuh seluruh paket (`all`) atau hanya pembaruan keamanan (`--security` pada dnf/yum).
 - **Peringatan Keselamatan**: Konfirmasi tindakan dengan peringatan tegas bahwa layanan remote dapat restart dan tidak tersedia mekanisme rollback otomatis.
 - **Modal Log Streaming**: Mengalirkan keluaran log terminal pembaruan secara real-time melalui WebSocket (`/ws/pkg/upgrade`), memantau baris log dan kode keluar akhir (`[pantau] exit=N`). Pemindaian paket dan keamanan akan otomatis diperbarui setelah proses tuntas.
+
+### Catatan (Vault Markdown)
+
+**Catatan** (navigasi samping) adalah buku catatan Markdown di server Pantau untuk runbook, catatan insiden dan dokumentasi, yang juga dipakai AI agent ([ADR-0092](adr/0092-notes-without-obsidian-cli.md)). Catatan berupa file `.md` biasa di sebuah folder, jadi bisa di-backup, disimpan di Git, atau dibuka dengan aplikasi catatan Markdown lain. Tidak ada aplikasi lain yang perlu dipasang atau dijalankan.
+
+- **Vault**: vault adalah sebuah folder di server. Vault bawaan `notes` ada di direktori data Pantau. Menu **⋮** di samping pemilih vault berisi **Tambah vault** (nama dan folder yang sudah ada serta bisa ditulis, berupa path absolut), **Jadikan default** dan **Lepas** (folder dan isinya tetap ada di disk). **Vault default** adalah yang pertama di daftar dan dipakai agent bila Anda tidak menyebut vault lain. Vault tidak boleh `/`, folder home Anda sendiri, atau folder yang memuat direktori data Pantau; semua orang yang bisa login ke Pantau bisa membaca dan menulis folder yang didaftarkan.
+- **Tata letak**: penjelajah file dan pencarian di kiri, editor bertab dengan simpan otomatis dan mode baca di tengah, **Backlink**, **Tautan keluar**, **Kerangka** dan **Tag** di kanan. File dan folder yang namanya diawali titik (seperti `.trash` dan `.git`) disembunyikan.
+- **Tautan**: `[[Catatan]]`, `[[Catatan|teks tampil]]`, `[[Catatan#Judul]]` dan `![[gambar.png]]`. Tautan dibaca sebagai path dari akar vault, lalu relatif terhadap catatan, lalu berdasarkan nama file saja. Mengeklik tautan ke catatan yang belum ada akan membuatnya.
+- **Ganti nama dan pindah**: mengganti nama catatan dari judulnya, atau menyeret catatan atau folder di penjelajah, menulis ulang `[[tautan]]` di catatan lain agar tetap sampai ke sana. Tautan Markdown biasa `[teks](file.md)` dan tautan di dalam kode tidak diubah.
+- **Pencarian**: semua kata harus cocok, tanpa membedakan huruf besar dan kecil. Kata biasa dan `"frasa persis"` dicocokkan dengan isi atau path; `tag:#ops` cocok dengan tag itu dan tag turunannya (`#ops/db`); `path:runbooks` dan `file:nginx` mencocokkan folder dan nama file. Tag diambil dari properti `tags` dan dari `#tag` di dalam teks.
+- **Hapus** memindahkan catatan atau folder ke `.trash` di dalam vault (pulihkan dari folder itu di server). **Catatan harian** membuka `YYYY-MM-DD.md` di akar vault.
+- **Diubah di tempat lain**: bila aplikasi lain mengubah catatan di disk setelah Anda membukanya, saat menyimpan Pantau bertanya apakah akan **Timpa dengan versi saya** atau **Muat versi di disk**, bukan menimpa diam-diam. Pakai **Muat ulang** untuk melihat file yang ditambahkan di luar Pantau.
+- **Agent**: `notes_search`, `notes_read`, `notes_list` dan `notes_write` bekerja pada vault yang sama; menambah ke atau menimpa catatan yang sudah ada bisa meminta persetujuan.
+- **Docker**: mount folder host ke `/vault` (`NOTES_VAULT=$HOME/notes docker compose up -d`) lalu tambahkan `/vault` sebagai vault.
+- **Pintasan** (saat Catatan terbuka): `Ctrl+O` pencari cepat, `Ctrl+N` catatan baru, `Ctrl+E` edit/baca, `Ctrl+S` simpan, `Ctrl+Shift+F` cari.
 
 ## 5. Fase 4: Operasi Berkas & Aliran Data Lintas-Host
 

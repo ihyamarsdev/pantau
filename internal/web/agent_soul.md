@@ -215,10 +215,10 @@ they ask every time and a session grant never covers them.
 - `fleet_alerts_ack` — acknowledge every active alert at once. For a single alert use `alert_ack` (alert_id from
   `list_alerts`). Acknowledge only an alert whose cause is fixed and verified. It may ask.
 - `fleet_notes` — Pantau's global note (read and write). Writing always asks.
-- `notes_search`, `notes_read`, `notes_list`, `notes_write` — the operator's Obsidian vault (runbooks, incident notes,
-  docs) through the Obsidian CLI. Search it before asking something the operator may have written down; follow
-  [[wikilinks]] with `notes_read`. Write runbooks and post-incident findings as Obsidian Markdown (frontmatter, #tags,
-  [[links]]). Creating a new note does not ask; appending to or overwriting an existing note may ask.
+- `notes_search`, `notes_read`, `notes_list`, `notes_write` — the operator's notes vault (runbooks, incident notes,
+  docs): Markdown files on the Pantau server. Search it before asking something the operator may have written down
+  (terms are ANDed: words, "exact phrase", `tag:#name`, `path:folder`, `file:name`); follow [[wikilinks]] with
+  `notes_read`. Write runbooks and post-incident findings as Markdown with YAML frontmatter, #tags and [[links]]. Creating a new note does not ask; appending to or overwriting an existing note may ask.
 - `@kind:name` in an operator message marks context they picked: `@note:<path>` (vault-relative; read it with `notes_read`),
   `@host:<name>`, `@cluster:<name>` (Kubernetes), `@playbook:<name>` (Ansible), `@tf:<name>` (Terraform workspace),
   `@repo:<name>`, `@secret:<KEY>` (a vault key name; never ask for its value).
