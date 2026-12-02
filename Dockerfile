@@ -84,43 +84,14 @@ RUN apk --no-cache add ca-certificates tar \
  && install -m 0755 "/tmp/linux-${TARGETARCH}/helm" /usr/local/bin/helm \
  && rm -rf /tmp/linux-* /tmp/helm-*
 
-# Obsidian desktop app, run headless as the "obsidian" compose service (docker compose builds this target).
-# Pantau's Notes call the official Obsidian CLI, which only works while the app runs; the app is Electron
-# (glibc, GTK, X11) and cannot run on the Alpine image, so it lives here and the pantau image reaches it through
-# a small CLI bridge (docker/obsidian). The release tarball is checked against a pinned SHA-256 per arch.
-FROM debian:stable-slim AS obsidian
-ARG TARGETARCH
-ARG OBSIDIAN_VERSION=1.15.1
-ARG OBSIDIAN_SHA256_AMD64=09074f0635ecf366307d808d0fec06c01a87a0bcc66da6d34126ceece0eb8519
-ARG OBSIDIAN_SHA256_ARM64=acc219e57e2630c4936e7655126572b62167ea02c2e66f8c25c948ad072b4e70
-RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates curl socat xvfb xauth fonts-dejavu-core \
-      libgtk-3-0 libnss3 libasound2 libgbm1 libxss1 libxtst6 libnotify4 libsecret-1-0 libdrm2 libxkbfile1 \
- && case "$TARGETARCH" in \
-      amd64) f="obsidian-${OBSIDIAN_VERSION}.tar.gz"; sum="$OBSIDIAN_SHA256_AMD64" ;; \
-      arm64) f="obsidian-${OBSIDIAN_VERSION}-arm64.tar.gz"; sum="$OBSIDIAN_SHA256_ARM64" ;; \
-      *) echo "unsupported arch $TARGETARCH" >&2; exit 1 ;; \
-    esac \
- && curl -fsSLo /tmp/obsidian.tar.gz "https://github.com/obsidianmd/obsidian-releases/releases/download/v${OBSIDIAN_VERSION}/$f" \
- && echo "$sum  /tmp/obsidian.tar.gz" | sha256sum -c - \
- && mkdir -p /opt/obsidian && tar -xzf /tmp/obsidian.tar.gz -C /opt/obsidian --strip-components=1 \
- && rm -rf /tmp/obsidian.tar.gz /var/lib/apt/lists/*
-COPY docker/obsidian/entrypoint.sh /usr/local/bin/obsidian-entrypoint
-COPY docker/obsidian/bridge.sh /usr/local/bin/obsidian-bridge
-ENV OBSIDIAN_VAULT=/vault
-VOLUME ["/root/.config/obsidian"]
-ENTRYPOINT ["/usr/local/bin/obsidian-entrypoint"]
-
 FROM alpine:latest
-RUN apk --no-cache add ca-certificates tzdata kubectl ansible-core openssh-client git opentofu openvpn wireguard-tools tailscale socat
+RUN apk --no-cache add ca-certificates tzdata kubectl ansible-core openssh-client git opentofu openvpn wireguard-tools tailscale
 COPY --from=vpn /vpn/ /usr/local/bin/
 COPY --from=infracost /usr/local/bin/infracost /usr/local/bin/infracost
 COPY --from=terraform /usr/local/bin/terraform /usr/local/bin/terraform
 COPY --from=helm /usr/local/bin/helm /usr/local/bin/helm
 COPY --from=teleport-rt /rootfs/ /
 COPY --from=teleport-rt /usr/local/bin/tsh /usr/local/bin/tsh
-# `obsidian` forwards Obsidian CLI calls to the obsidian service (Notes).
-COPY docker/obsidian/client.sh /usr/local/bin/obsidian
 WORKDIR /app
 COPY --from=builder /app/pantau /app/pantau
 VOLUME ["/app/data"]

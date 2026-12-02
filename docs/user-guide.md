@@ -28,6 +28,7 @@ Pantau operates **100% agentless** over standard SSH (`port 22`). It requires ze
    - [In-App Activity Console & Live Telemetry Stream](#in-app-activity-console--live-telemetry-stream)
    - [Agentless Network Diagnostics & Hop Analysis](#agentless-network-diagnostics--hop-analysis)
    - [Repositories (Cloned Git Folders)](#repositories-cloned-git-folders)
+   - [Notes (Markdown Vaults)](#notes-markdown-vaults)
    - [Evaluating Server Longevity with Lifecycle Assessment](#evaluating-server-longevity-with-lifecycle-assessment)
    - [Managing External Kubernetes Clusters (EKS, GKE, AKS & Custom Kubeconfig)](#managing-external-kubernetes-clusters-eks-gke-aks--custom-kubeconfig)
    - [Managing Cloudflare via REST API v4](#managing-cloudflare-via-rest-api-v4)
@@ -1247,6 +1248,21 @@ Pantau enables agentless, controlled package updates directly from the **Package
 - **Mode Selection**: Choose between full system upgrade (`all`) or security-only updates (`--security` on dnf/yum).
 - **Safety Warning**: Confirms operations with explicit warnings: remote services may restart and no automatic rollback is available.
 - **Real-Time Streaming Modal**: Streams terminal output live via WebSocket (`/ws/pkg/upgrade`), tracking standard output, errors, and terminal exit codes (`[pantau] exit=N`). Background package and security scans automatically refresh upon completion.
+
+### Notes (Markdown Vaults)
+
+**Notes** (side navigation) is a Markdown notebook on the Pantau server for runbooks, incident notes and documentation, shared with the AI agent ([ADR-0092](adr/0092-notes-without-obsidian-cli.md)). Notes are plain `.md` files in a folder, so they can be backed up, kept in Git, or opened with any other Markdown notes app. No other app has to be installed or running.
+
+- **Vaults**: a vault is a folder on the server. The built-in vault `notes` lives in Pantau's data directory. The **⋮** menu next to the vault picker has **Add vault** (a name and an existing, writable folder given as an absolute path), **Make default** and **Remove** (the folder and its files stay on disk). The **default vault** is the first in the list and is the one the agent uses when you do not name another. A vault cannot be `/`, your home folder itself, or a folder that contains Pantau's data directory; everyone who can sign in to Pantau can read and write a registered folder.
+- **Layout**: file explorer and search on the left, tabbed editor with autosave and a reading view in the middle, **Backlinks**, **Outgoing links**, **Outline** and **Tags** on the right. Files and folders whose name starts with a dot (such as `.trash` and `.git`) are hidden.
+- **Links**: `[[Note]]`, `[[Note|shown text]]`, `[[Note#Heading]]` and `![[image.png]]`. A link is read as a path from the vault root, then relative to the note, then by file name alone. Clicking a link to a note that does not exist creates it.
+- **Rename and move**: renaming a note from its title, or dragging a note or folder in the explorer, rewrites the `[[links]]` in other notes so they still reach it. Plain Markdown links `[text](file.md)` and links inside code are not changed.
+- **Search**: all terms must match, in any letter case. Plain words and `"exact phrases"` match the text or the path; `tag:#ops` matches a tag and its nested tags (`#ops/db`); `path:runbooks` and `file:nginx` match the folder and the file name. Tags come from the `tags` property and from `#tags` in the text.
+- **Delete** moves the note or folder to `.trash` inside the vault (restore it from that folder on the server). **Daily note** opens `YYYY-MM-DD.md` in the vault root.
+- **Edited elsewhere**: if another app changed a note on disk after you opened it, saving asks whether to **Overwrite with mine** or **Load the version on disk** instead of overwriting silently. Use **Refresh** to pick up files added outside Pantau.
+- **Agent**: `notes_search`, `notes_read`, `notes_list` and `notes_write` work on the same vaults; appending to or overwriting an existing note may ask for approval.
+- **Docker**: mount a host folder at `/vault` (`NOTES_VAULT=$HOME/notes docker compose up -d`) and add `/vault` as a vault.
+- **Shortcuts** (while Notes is open): `Ctrl+O` quick switcher, `Ctrl+N` new note, `Ctrl+E` edit/read, `Ctrl+S` save, `Ctrl+Shift+F` search.
 
 ## 5. Phase 4: File Operations & Cross-Host Data Transfer
 

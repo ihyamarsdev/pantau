@@ -6,27 +6,27 @@ import (
 	"strings"
 )
 
-// Notes tools give the agent the operator's Obsidian vault as a knowledge base: search it, read a
+// Notes tools give the agent the operator's notes vault as a knowledge base: search it, read a
 // note with its links and backlinks, list a folder, and write runbooks or findings back. Writes
 // that change an existing note wait for approval; creating a new note does not.
 
 func init() { agentTools = append(agentTools, notesTools...) }
 
-var pVault = map[string]interface{}{"type": "string", "description": "Obsidian vault name; default the first vault"}
+var pVault = map[string]interface{}{"type": "string", "description": "Notes vault name; default the default vault"}
 
 var notesTools = []agentTool{
-	{Name: "notes_search", Description: "Search the operator's Obsidian notes (runbooks, incident notes, docs) with Obsidian's own search: plain words, \"exact phrase\", tag:#name, path:folder, file:name. Returns matching notes with the matching lines. Check notes before asking the operator something they may have written down.",
+	{Name: "notes_search", Description: "Search the operator's notes (runbooks, incident notes, docs). All terms must match, case-insensitive: plain words, \"exact phrase\", tag:#name, path:folder, file:name. Returns matching notes with the matching lines. Check notes before asking the operator something they may have written down.",
 		InputSchema: schema([]string{"query"}, map[string]interface{}{"query": map[string]interface{}{"type": "string"}, "folder": map[string]interface{}{"type": "string", "description": "limit to this vault folder"}, "vault": pVault}), run: toolNotesSearch},
-	{Name: "notes_read", Description: "Read one Obsidian note (vault-relative path, e.g. runbooks/nginx.md) with its outgoing links and backlinks so you can follow [[wikilinks]].",
+	{Name: "notes_read", Description: "Read one note (vault-relative path, e.g. runbooks/nginx.md) with its outgoing links and backlinks so you can follow [[wikilinks]].",
 		InputSchema: schema([]string{"path"}, map[string]interface{}{"path": map[string]interface{}{"type": "string"}, "vault": pVault}), run: toolNotesRead},
-	{Name: "notes_list", Description: "List the notes and subfolders of an Obsidian vault folder (empty folder = vault root).",
+	{Name: "notes_list", Description: "List the notes and subfolders of a notes vault folder (empty folder = vault root).",
 		InputSchema: schema(nil, map[string]interface{}{"folder": map[string]interface{}{"type": "string"}, "vault": pVault}), run: toolNotesList},
-	{Name: "notes_write", Description: "Write an Obsidian note in Markdown (use [[wikilinks]], #tags and YAML frontmatter like Obsidian). mode create (default; fails if it exists), append (adds to the end) or overwrite (replaces the whole note). append and overwrite of an existing note may wait for operator approval. Folders are created as needed; .md is added when missing.", gate: 1,
+	{Name: "notes_write", Description: "Write a note in Markdown (use [[wikilinks]], #tags and YAML frontmatter). mode create (default; fails if it exists), append (adds to the end) or overwrite (replaces the whole note). append and overwrite of an existing note may wait for operator approval. Folders are created as needed; .md is added when missing.", gate: 1,
 		InputSchema: schema([]string{"path", "content"}, map[string]interface{}{"path": map[string]interface{}{"type": "string"}, "content": map[string]interface{}{"type": "string"}, "mode": map[string]interface{}{"type": "string", "enum": []string{"create", "append", "overwrite"}}, "vault": pVault}), run: toolNotesWrite},
 }
 
 func toolNotesSearch(s *Server, r *http.Request, args map[string]interface{}) (string, error) {
-	v, err := obsidianResolveVault(r.Context(), argStr(args, "vault"))
+	v, err := s.notesVault(argStr(args, "vault"))
 	if err != nil {
 		return "", err
 	}
@@ -34,7 +34,7 @@ func toolNotesSearch(s *Server, r *http.Request, args map[string]interface{}) (s
 	if q == "" {
 		return "", fmt.Errorf("query is required")
 	}
-	hits, err := obsidianSearch(r, v.Name, q, strings.Trim(argStr(args, "folder"), "/"), 20)
+	hits, err := noteSearch(v, q, strings.Trim(argStr(args, "folder"), "/"), 20)
 	if err != nil {
 		return "", err
 	}
@@ -63,7 +63,7 @@ func clipRunes(s string, n int) string {
 }
 
 func toolNotesRead(s *Server, r *http.Request, args map[string]interface{}) (string, error) {
-	v, err := obsidianResolveVault(r.Context(), argStr(args, "vault"))
+	v, err := s.notesVault(argStr(args, "vault"))
 	if err != nil {
 		return "", err
 	}
@@ -76,8 +76,14 @@ func toolNotesRead(s *Server, r *http.Request, args map[string]interface{}) (str
 		content = content[:max] + "\n… (truncated)"
 	}
 	var links, back []string
-	links, _ = obsidianLines(r.Context(), v.Name, "links", "path="+p)
-	back, _ = obsidianLines(r.Context(), v.Name, "backlinks", "path="+p)
+	if files, _, err := vaultWalk(v); err == nil {
+		ix := newNoteIndex(files)
+		lines, kinds := splitNote(content)
+		links = noteOutgoing(lines, kinds, ix, p)
+		for _, bl := range noteBacklinks(v, files, ix, p) {
+			back = append(back, bl.File)
+		}
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s (vault %s)\n\n%s\n\n", p, v.Name, content)
 	fmt.Fprintf(&b, "outgoing links: %s\nbacklinks: %s\n", joinOrNone(links), joinOrNone(back))
@@ -85,28 +91,22 @@ func toolNotesRead(s *Server, r *http.Request, args map[string]interface{}) (str
 }
 
 func joinOrNone(l []string) string {
-	if len(l) == 0 || (len(l) == 1 && strings.HasPrefix(l[0], "No ")) {
+	if len(l) == 0 {
 		return "none"
 	}
 	return strings.Join(l, ", ")
 }
 
 func toolNotesList(s *Server, r *http.Request, args map[string]interface{}) (string, error) {
-	v, err := obsidianResolveVault(r.Context(), argStr(args, "vault"))
+	v, err := s.notesVault(argStr(args, "vault"))
 	if err != nil {
 		return "", err
 	}
 	folder := strings.Trim(argStr(args, "folder"), "/")
-	fargs, dargs := []string{"files"}, []string{"folders"}
-	if folder != "" {
-		fargs = append(fargs, "folder="+folder)
-		dargs = append(dargs, "folder="+folder)
-	}
-	files, err := obsidianLines(r.Context(), v.Name, fargs...)
+	files, folders, err := vaultWalk(v)
 	if err != nil {
 		return "", err
 	}
-	folders, _ := obsidianLines(r.Context(), v.Name, dargs...)
 	prefix := ""
 	if folder != "" {
 		prefix = folder + "/"
@@ -115,7 +115,7 @@ func toolNotesList(s *Server, r *http.Request, args map[string]interface{}) (str
 	fmt.Fprintf(&b, "vault %s, folder /%s\n", v.Name, folder)
 	n := 0
 	for _, d := range folders { // direct children only
-		if rest := strings.TrimPrefix(d, prefix); d != "/" && d != folder && strings.HasPrefix(d, prefix) && !strings.Contains(rest, "/") {
+		if rest := strings.TrimPrefix(d, prefix); d != folder && strings.HasPrefix(d, prefix) && !strings.Contains(rest, "/") {
 			fmt.Fprintf(&b, "%s/\n", d)
 		}
 	}
@@ -132,7 +132,7 @@ func toolNotesList(s *Server, r *http.Request, args map[string]interface{}) (str
 }
 
 func toolNotesWrite(s *Server, r *http.Request, args map[string]interface{}) (string, error) {
-	v, err := obsidianResolveVault(r.Context(), argStr(args, "vault"))
+	v, err := s.notesVault(argStr(args, "vault"))
 	if err != nil {
 		return "", err
 	}

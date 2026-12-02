@@ -33,8 +33,8 @@
       ag_chip_summarize: 'Summarize Note', ag_chip_related: 'Find Related', ag_chip_verify: 'Verify vs Infra',
       ag_chip_audit: 'Audit Secrets', ag_chip_sync: 'Check Sync Drift', ag_chip_rotate: 'Suggest Rotation',
       ag_chip_repo_status: 'Repo Status', ag_chip_issues: 'Open Issues & PRs',
-      ag_qp_notes_sum: 'Read my Obsidian note "{target}" (vault {vault}) with notes_read, follow its important links, and summarize it.',
-      ag_qp_notes_related: 'Search my Obsidian vault {vault} for notes related to "{target}" and list them with one line each.',
+      ag_qp_notes_sum: 'Read my note "{target}" (vault {vault}) with notes_read, follow its important links, and summarize it.',
+      ag_qp_notes_related: 'Search my notes vault {vault} for notes related to "{target}" and list them with one line each.',
       ag_qp_notes_verify: 'Read note "{target}" (vault {vault}), compare it with the running infrastructure, and list what is outdated or missing. Do not change anything until I confirm.',
       ag_qp_secrets_audit: 'List the Pantau vault secret keys and templates and flag unused, stale or duplicated keys. Never reveal secret values.',
       ag_qp_secrets_sync: 'Check the vault sync targets for drift or failed syncs and explain the cause.',
@@ -139,8 +139,8 @@
       ag_chip_summarize: 'Ringkas Catatan', ag_chip_related: 'Cari Terkait', ag_chip_verify: 'Cocokkan Infra',
       ag_chip_audit: 'Audit Secret', ag_chip_sync: 'Cek Drift Sinkron', ag_chip_rotate: 'Saran Rotasi',
       ag_chip_repo_status: 'Status Repo', ag_chip_issues: 'Issue & PR Terbuka',
-      ag_qp_notes_sum: 'Baca catatan Obsidian saya "{target}" (vault {vault}) dengan notes_read, ikuti tautan pentingnya, lalu ringkas.',
-      ag_qp_notes_related: 'Cari catatan di vault Obsidian {vault} yang berkaitan dengan "{target}" dan daftarkan masing-masing dalam satu baris.',
+      ag_qp_notes_sum: 'Baca catatan saya "{target}" (vault {vault}) dengan notes_read, ikuti tautan pentingnya, lalu ringkas.',
+      ag_qp_notes_related: 'Cari catatan di vault {vault} yang berkaitan dengan "{target}" dan daftarkan masing-masing dalam satu baris.',
       ag_qp_notes_verify: 'Baca catatan "{target}" (vault {vault}), bandingkan dengan infrastruktur yang berjalan, lalu sebutkan apa yang usang atau kurang. Jangan ubah apa pun sebelum saya setujui.',
       ag_qp_secrets_audit: 'Daftarkan kunci secret dan template vault Pantau, lalu tandai kunci yang tidak dipakai, usang, atau duplikat. Jangan pernah tampilkan nilai secret.',
       ag_qp_secrets_sync: 'Periksa target sinkron vault untuk drift atau sinkron yang gagal dan jelaskan penyebabnya.',
@@ -981,7 +981,7 @@
   /* ---------- @ mentions: pick a host, cluster, note, repo or secret key as context ---------- */
   const M = { items: null, at: 0, list: [], sel: 0, start: -1 };
 
-  // Candidates load once per minute; a source that fails (Obsidian closed, no vault access) is just left out.
+  // Candidates load once per minute; a source that fails (vault folder unreadable, no secrets access) is just left out.
   async function mentionItems() {
     if (M.items && Date.now() - M.at < 60000) return M.items;
     const get = (u) => fetch(u).then((r) => (r.ok ? r.json() : null)).catch(() => null);
@@ -989,7 +989,7 @@
     let vault = ns.vault || '';
     if (!vault) { try { vault = (JSON.parse(localStorage.getItem('pantau_notes_v1')) || {}).vault || ''; } catch (e) { /* storage blocked */ } }
     const [tree, repos, secrets, playbooks, workspaces, clusters] = await Promise.all([
-      ns.files && ns.files.length ? { files: ns.files } : get('/api/obsidian/tree?' + new URLSearchParams({ vault })),
+      ns.files && ns.files.length ? { files: ns.files } : get('/api/notes/tree?' + new URLSearchParams({ vault })),
       get('/api/repos'), get('/api/vault/secrets'), get('/api/ansible/playbooks'), get('/api/terraform/workspaces'), get('/api/kube/clusters')
     ]);
     const out = [];

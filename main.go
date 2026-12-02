@@ -434,6 +434,7 @@ func main() {
 	// nor a package manager and never touches the system copy in /usr/bin.
 	gwupdate.SetManagedRoot(filepath.Join(filepath.Dir(dbPath), "cli"))
 	server.StartAnsibleScheduler(ctx)
+	server.SetNotesDataDir(filepath.Dir(dbPath))
 	server.SetReposDir(filepath.Join(filepath.Dir(dbPath), "repos"))
 	tfDataDir := filepath.Join(filepath.Dir(dbPath), "terraform")
 	server.SetTerraformDataDir(tfDataDir)

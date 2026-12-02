@@ -1,5 +1,5 @@
-/* Notes — an Obsidian vault inside Pantau, driven by the official `obsidian` CLI on the server.
- * Layout follows Obsidian: file explorer / search on the left, tabbed editor with live autosave and a
+/* Notes — Markdown vault folders on the Pantau server (ADR 0092); the server lists, searches and links them.
+ * Three panes: file explorer / search on the left, tabbed editor with live autosave and a
  * reading view in the middle, backlinks / outgoing links / outline / tags on the right.
  * Shortcuts (while Notes is open): Ctrl+O quick switcher, Ctrl+N new note, Ctrl+E edit/read,
  * Ctrl+S save, Ctrl+Shift+F search. Plain IIFE bundle served as /app/notes.js. */
@@ -14,7 +14,7 @@
 
   const I = {
     en: {
-      nav_notes: 'Notes', nt_title: 'Notes', nt_desc: 'Your Obsidian vault: notes, folders, links and search, shared with the agent.',
+      nav_notes: 'Notes', nt_title: 'Notes', nt_desc: 'Your Markdown notes: folders, links and search, shared with the agent.',
       nt_new_note: 'New note', nt_new_folder: 'New folder', nt_import: 'Import files', nt_import_dir: 'Import folder',
       nt_daily: "Open today's daily note", nt_collapse: 'Collapse all', nt_refresh: 'Refresh', nt_files: 'Files', nt_search: 'Search',
       nt_search_ph: 'Search… (tag:#x, path:dir, "phrase")', nt_no_results: 'No results.', nt_switcher_ph: 'Find or create a note…',
@@ -23,14 +23,20 @@
       nt_delete_confirm: 'Move "{name}" to the trash?', nt_empty: 'No file is open', nt_empty_hint: 'Ctrl+O to find or create a note, Ctrl+N for a new note.',
       nt_backlinks: 'Backlinks', nt_links: 'Outgoing links', nt_outline: 'Outline', nt_tags: 'Tags', nt_none: 'None',
       nt_edit: 'Editing view (Ctrl+E)', nt_read: 'Reading view (Ctrl+E)', nt_ask: 'Ask agent about this note',
-      nt_ask_prompt: 'Read my Obsidian note "{path}" (vault {vault}) with notes_read, follow its important links, then summarize it and tell me what is outdated or missing compared with the live infrastructure.',
+      nt_ask_prompt: 'Read my note "{path}" (vault {vault}) with notes_read, follow its important links, then summarize it and tell me what is outdated or missing compared with the live infrastructure.',
       nt_saving: 'Saving…', nt_saved: 'Saved', nt_unsaved: 'Unsaved', nt_words: '{n} words', nt_chars: '{n} characters',
       nt_failed: 'Notes: {why}', nt_imported: 'Imported {n} file(s)', nt_skipped: '{n} skipped: {list}',
-      nt_cli_missing: 'Obsidian CLI unavailable', nt_cli_hint: 'Install Obsidian 1.12+, enable Settings > General > Command line interface, keep the app running and open a vault.',
+      nt_load_failed: 'Could not open the vault',
+      nt_vault_menu: 'Manage vaults', nt_vault_add: 'Add vault…', nt_vault_default: 'Make "{name}" the default', nt_vault_remove: 'Remove "{name}"…',
+      nt_vault_remove_confirm: 'Remove vault "{name}" from Pantau? The folder {path} and its files stay on disk.',
+      nt_vault_name_ph: 'Vault name', nt_vault_path_ph: 'Folder on the server, e.g. /home/me/notes', nt_vault_add_btn: 'Add', nt_cancel: 'Cancel',
+      nt_vault_hint: 'An existing folder on the Pantau server. The default vault is the one the agent uses.',
+      nt_conflict: '"{name}" was changed on disk by another app since you opened it.', nt_conflict_title: 'Note changed on disk',
+      nt_overwrite: 'Overwrite with mine', nt_reload: 'Load the version on disk',
       nt_vault: 'Vault', nt_drop: 'Drop files or folders to import'
     },
     id: {
-      nav_notes: 'Catatan', nt_title: 'Catatan', nt_desc: 'Vault Obsidian Anda: catatan, folder, tautan dan pencarian, terhubung dengan agent.',
+      nav_notes: 'Catatan', nt_title: 'Catatan', nt_desc: 'Catatan Markdown Anda: folder, tautan dan pencarian, terhubung dengan agent.',
       nt_new_note: 'Catatan baru', nt_new_folder: 'Folder baru', nt_import: 'Impor file', nt_import_dir: 'Impor folder',
       nt_daily: 'Buka catatan harian', nt_collapse: 'Ciutkan semua', nt_refresh: 'Muat ulang', nt_files: 'File', nt_search: 'Cari',
       nt_search_ph: 'Cari… (tag:#x, path:dir, "frasa")', nt_no_results: 'Tidak ada hasil.', nt_switcher_ph: 'Cari atau buat catatan…',
@@ -39,10 +45,16 @@
       nt_delete_confirm: 'Pindahkan "{name}" ke tempat sampah?', nt_empty: 'Tidak ada file terbuka', nt_empty_hint: 'Ctrl+O untuk mencari/membuat catatan, Ctrl+N untuk catatan baru.',
       nt_backlinks: 'Backlink', nt_links: 'Tautan keluar', nt_outline: 'Kerangka', nt_tags: 'Tag', nt_none: 'Tidak ada',
       nt_edit: 'Mode edit (Ctrl+E)', nt_read: 'Mode baca (Ctrl+E)', nt_ask: 'Tanya agent tentang catatan ini',
-      nt_ask_prompt: 'Baca catatan Obsidian saya "{path}" (vault {vault}) dengan notes_read, ikuti tautan pentingnya, lalu ringkas dan sebutkan apa yang usang atau kurang dibanding infrastruktur yang berjalan.',
+      nt_ask_prompt: 'Baca catatan saya "{path}" (vault {vault}) dengan notes_read, ikuti tautan pentingnya, lalu ringkas dan sebutkan apa yang usang atau kurang dibanding infrastruktur yang berjalan.',
       nt_saving: 'Menyimpan…', nt_saved: 'Tersimpan', nt_unsaved: 'Belum disimpan', nt_words: '{n} kata', nt_chars: '{n} karakter',
       nt_failed: 'Catatan: {why}', nt_imported: '{n} file diimpor', nt_skipped: '{n} dilewati: {list}',
-      nt_cli_missing: 'Obsidian CLI tidak tersedia', nt_cli_hint: 'Pasang Obsidian 1.12+, aktifkan Settings > General > Command line interface, biarkan aplikasinya berjalan dan buka sebuah vault.',
+      nt_load_failed: 'Vault tidak bisa dibuka',
+      nt_vault_menu: 'Kelola vault', nt_vault_add: 'Tambah vault…', nt_vault_default: 'Jadikan "{name}" default', nt_vault_remove: 'Lepas "{name}"…',
+      nt_vault_remove_confirm: 'Lepas vault "{name}" dari Pantau? Folder {path} dan isinya tetap ada di disk.',
+      nt_vault_name_ph: 'Nama vault', nt_vault_path_ph: 'Folder di server, mis. /home/saya/catatan', nt_vault_add_btn: 'Tambah', nt_cancel: 'Batal',
+      nt_vault_hint: 'Folder yang sudah ada di server Pantau. Vault default adalah yang dipakai agent.',
+      nt_conflict: '"{name}" diubah di disk oleh aplikasi lain sejak Anda membukanya.', nt_conflict_title: 'Catatan berubah di disk',
+      nt_overwrite: 'Timpa dengan versi saya', nt_reload: 'Muat versi di disk',
       nt_vault: 'Vault', nt_drop: 'Lepas file atau folder untuk impor'
     }
   };
@@ -54,7 +66,7 @@
     vault: saved.vault || '', vaults: [], files: [], folders: [], error: '',
     expanded: new Set(saved.expanded || []), tabs: saved.tabs || [], cur: saved.cur || '',
     mode: saved.view || 'read', side: 'files', selFolder: '', docs: {}, savedText: {},
-    meta: null, saving: false, built: false, timers: {}
+    meta: null, mtime: {}, saving: false, built: false, timers: {}
   };
   function persist() {
     try {
@@ -67,9 +79,9 @@
     const opts = { method, headers: {} };
     if (body instanceof FormData) opts.body = body;
     else if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(Object.assign({ vault: st.vault }, body)); }
-    const res = await fetch('/api/obsidian/' + path + (method === 'GET' ? '?' + q : ''), opts);
+    const res = await fetch('/api/notes/' + path + (method === 'GET' ? '?' + q : ''), opts);
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+    if (!res.ok) throw Object.assign(new Error(data.error || ('HTTP ' + res.status)), { conflict: !!data.conflict });
     return data;
   }
   const fail = (e) => showToast(fill(t('nt_failed'), { why: e.message || e }), 'error');
@@ -80,9 +92,10 @@
   const join = (d, n) => (d ? d + '/' + n : n);
   const isMd = (p) => /\.md$/i.test(p);
   const title = (p) => base(p).replace(/\.md$/i, '');
-  const rawUrl = (p) => '/api/obsidian/raw?' + new URLSearchParams({ vault: st.vault, path: p });
+  const rawUrl = (p) => '/api/notes/raw?' + new URLSearchParams({ vault: st.vault, path: p });
 
-  // resolve follows Obsidian's link resolution: exact path, then shortest-path (basename) match.
+  // resolve: a path from the vault root or relative to the note, then the file name alone.
+  // noteIndex.resolve in notes.go follows the same order (it rewrites links on a move).
   function resolve(target, from) {
     const t0 = target.split('#')[0].split('^')[0].trim();
     if (!t0) return from;
@@ -107,7 +120,15 @@
         <aside class="nt-left">
           <div class="nt-vault-row">
             <select id="ntVault" class="nt-vault" title="${esc(t('nt_vault'))}" onchange="Notes.setVault(this.value)"></select>
+            <button class="nt-ib" id="ntVaultMenu" onclick="Notes.vaultMenu(event)" title="${esc(t('nt_vault_menu'))}">${icon('ellipsis-vertical')}</button>
           </div>
+          <form id="ntVaultForm" class="nt-vault-form" style="display:none" onsubmit="Notes.addVault(event)">
+            <input id="ntVaultName" maxlength="64" required placeholder="${esc(t('nt_vault_name_ph'))}" autocomplete="off">
+            <input id="ntVaultPath" required placeholder="${esc(t('nt_vault_path_ph'))}" autocomplete="off" spellcheck="false">
+            <small class="nt-muted">${esc(t('nt_vault_hint'))}</small>
+            <div><button type="submit" class="btn btn-primary btn-sm" id="ntVaultAdd">${esc(t('nt_vault_add_btn'))}</button>
+              <button type="button" class="btn btn-sm" onclick="Notes.vaultForm(false)">${esc(t('nt_cancel'))}</button></div>
+          </form>
           <div class="nt-ribbon">
             <button class="nt-ib" data-side="files" onclick="Notes.side('files')" title="${esc(t('nt_files'))}">${icon('folder')}</button>
             <button class="nt-ib" data-side="search" onclick="Notes.side('search')" title="${esc(t('nt_search'))}">${icon('search')}</button>
@@ -171,7 +192,7 @@
     $('ntImportDir').addEventListener('change', (e) => importList([...e.target.files].map((f) => ({ file: f, path: f.webkitRelativePath || f.name })), st.selFolder).then(() => { e.target.value = ''; }));
     $('ntPreview').addEventListener('click', onPreviewClick);
     $('ntRight').addEventListener('click', onRightClick);
-    document.addEventListener('click', (e) => { if (!e.target.closest('#ntMenu')) hideMenu(); });
+    document.addEventListener('click', (e) => { if (!e.target.closest('#ntMenu') && !e.target.closest('#ntVaultMenu')) hideMenu(); });
     document.addEventListener('keydown', onKey);
   }
 
@@ -195,9 +216,44 @@
 
   N.setVault = function (v) {
     if (v === st.vault) return;
-    st.vault = v; st.tabs = []; st.cur = ''; st.docs = {}; st.savedText = {}; st.expanded = new Set();
+    st.vault = v; st.tabs = []; st.cur = ''; st.docs = {}; st.savedText = {}; st.mtime = {}; st.expanded = new Set();
     persist(); N.refresh();
   };
+
+  /* ---------- vaults: folders registered on the server, the first one is the default ---------- */
+  N.vaultForm = function (show) {
+    $('ntVaultForm').style.display = show ? '' : 'none';
+    if (show) { $('ntVaultName').value = ''; $('ntVaultPath').value = ''; $('ntVaultName').focus(); }
+  };
+  N.vaultMenu = function (e) {
+    const r = e.currentTarget.getBoundingClientRect();
+    const cur = st.vaults.find((v) => v.name === st.vault);
+    const items = [['folder-plus', 'nt_vault_add', () => N.vaultForm(true)]];
+    if (cur && st.vaults[0] !== cur) items.push(['star', fill(t('nt_vault_default'), { name: cur.name }), () => vaultCall('PUT', { name: cur.name })]);
+    if (cur) items.push(['trash-2', fill(t('nt_vault_remove'), { name: cur.name }), async () => {
+      const ok = await showConfirm({ message: fill(t('nt_vault_remove_confirm'), { name: cur.name, path: cur.path }), confirmText: fill(t('nt_vault_remove'), { name: cur.name }).replace('…', '') });
+      if (ok) vaultCall('DELETE', null, cur.name);
+    }]);
+    showMenu(r.left, r.bottom + 4, items);
+  };
+  N.addVault = async function (e) {
+    e.preventDefault();
+    const name = $('ntVaultName').value.trim();
+    if (await vaultCall('POST', { name, path: $('ntVaultPath').value.trim() })) { N.vaultForm(false); N.setVault(name); }
+  };
+  // The vault API takes its own body (name, path), not the current vault the note calls send.
+  async function vaultCall(method, body, remove) {
+    try {
+      await flushAll();
+      const res = await fetch('/api/notes/vaults' + (remove ? '?' + new URLSearchParams({ name: remove }) : ''),
+        { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+      if (remove === st.vault) { st.vault = ''; st.tabs = []; st.cur = ''; st.docs = {}; st.savedText = {}; st.mtime = {}; st.expanded = new Set(); }
+      await N.refresh();
+      return true;
+    } catch (err) { fail(err); return false; }
+  }
 
   function renderVaults() {
     $('ntVault').innerHTML = st.vaults.map((v) => `<option value="${esc(v.name)}" ${v.name === st.vault ? 'selected' : ''} title="${esc(v.path)}">${esc(v.name)}</option>`).join('');
@@ -228,7 +284,7 @@
     const el = $('ntTree');
     if (!el) return;
     if (st.error) {
-      el.innerHTML = `<div class="nt-err">${icon('circle-alert')} <b>${esc(t('nt_cli_missing'))}</b><p>${esc(st.error)}</p><p class="nt-muted">${esc(t('nt_cli_hint'))}</p></div>`;
+      el.innerHTML = `<div class="nt-err">${icon('circle-alert')} <b>${esc(t('nt_load_failed'))}</b><p>${esc(st.error)}</p></div>`;
       return;
     }
     const walk = (node, prefix, depth) => {
@@ -290,7 +346,7 @@
 
   function showMenu(x, y, items) {
     const m = $('ntMenu');
-    m.innerHTML = items.map((it, i) => `<button type="button" data-i="${i}" class="${it[1] === 'nt_delete' ? 'danger' : ''}">${icon(it[0])}<span>${esc(t(it[1]))}</span></button>`).join('');
+    m.innerHTML = items.map((it, i) => `<button type="button" data-i="${i}" class="${it[0] === 'trash-2' ? 'danger' : ''}">${icon(it[0])}<span>${esc(t(it[1], it[1]))}</span></button>`).join('');
     m.onclick = (ev) => { const b = ev.target.closest('[data-i]'); if (b) { hideMenu(); items[+b.dataset.i][2](); } };
     m.style.display = 'block';
     m.style.left = Math.min(x, innerWidth - 220) + 'px';
@@ -373,10 +429,10 @@
     st.expanded = new Set([...st.expanded].map(remap));
     for (const k of Object.keys(st.docs)) {
       const nk = remap(k);
-      if (nk !== k) { st.docs[nk] = st.docs[k]; st.savedText[nk] = st.savedText[k]; delete st.docs[k]; delete st.savedText[k]; }
+      if (nk !== k) { st.docs[nk] = st.docs[k]; st.savedText[nk] = st.savedText[k]; st.mtime[nk] = st.mtime[k]; delete st.docs[k]; delete st.savedText[k]; }
     }
     st.cur = remap(st.cur);
-    // Obsidian rewrote links in other notes: drop clean cached copies so they reload.
+    // The server rewrote links in other notes: drop clean cached copies so they reload.
     for (const k of Object.keys(st.docs)) if (k !== st.cur && !dirty(k)) { delete st.docs[k]; delete st.savedText[k]; }
     persist(); renderTree(); renderTabs(); renderHead(); loadMeta();
   }
@@ -409,7 +465,7 @@
   N.importPick = function (dir) { $(dir ? 'ntImportDir' : 'ntImportFiles').click(); };
 
   async function importList(list, folder) {
-    // The server skips hidden paths (.git, .obsidian) anyway; not sending them keeps uploads small.
+    // The server skips hidden paths (.git, app config folders) anyway; not sending them keeps uploads small.
     list = list.filter((x) => !x.path.split('/').some((seg) => seg.startsWith('.') || seg === '__MACOSX'));
     if (!list.length) return;
     // Go refuses a multipart form with more than 1000 parts (2 per file here) or over the 200 MiB server cap,
@@ -511,7 +567,7 @@
         const r = await api('GET', 'note', { path: p });
         if (st.cur !== p) return;
         st.docs[p] = CodeMirror.Doc(r.content, 'markdown');
-        st.savedText[p] = r.content;
+        st.savedText[p] = r.content; st.mtime[p] = r.mtime || '';
       } catch (e) { fail(e); return; }
     }
     if (st.cm.getDoc() !== st.docs[p]) st.cm.swapDoc(st.docs[p]);
@@ -566,24 +622,34 @@
     const tab = [...$('ntTabs').children].find((x) => x.dataset.path === p);
     if (tab && !tab.querySelector('.nt-dot')) renderTabs();
     clearTimeout(st.timers['s:' + p]);
-    st.timers['s:' + p] = setTimeout(() => save(p), 1000); // Obsidian-style autosave
+    st.timers['s:' + p] = setTimeout(() => save(p), 1000); // autosave
   }
 
-  async function save(p) {
+  async function save(p, force) {
     clearTimeout(st.timers['s:' + p]);
     if (!st.docs[p] || !dirty(p)) return;
     const text = st.docs[p].getValue();
     st.saving = true; renderStatus();
     try {
-      await api('PUT', 'note', null, { path: p, content: text, mode: 'overwrite' });
-      st.savedText[p] = text;
-    } catch (e) { fail(e); }
+      const r = await api('PUT', 'note', null, { path: p, content: text, mode: 'overwrite', base: force ? '' : st.mtime[p] || '' });
+      st.savedText[p] = text; st.mtime[p] = r.mtime || '';
+    } catch (e) {
+      if (!e.conflict) fail(e);
+      else if (!st.asking) { // another app edited the file: the operator picks which version wins
+        st.asking = true; st.saving = false; renderStatus();
+        const pick = await showConfirm({ title: t('nt_conflict_title'), message: fill(t('nt_conflict'), { name: base(p) }), confirmText: t('nt_overwrite'), extraBtnText: t('nt_reload'), extraBtnValue: 'reload' });
+        st.asking = false;
+        if (pick === true) return save(p, true);
+        if (pick === 'reload') { delete st.docs[p]; delete st.savedText[p]; renderTabs(); if (p === st.cur) show(p, { reload: true }); return; }
+      }
+    }
     st.saving = false;
     renderStatus(); renderTabs();
     if (p === st.cur) { clearTimeout(st.timers.meta); st.timers.meta = setTimeout(loadMeta, 800); }
   }
   const flush = (p) => (st.docs[p] && dirty(p) ? save(p) : Promise.resolve());
-  N.saveAll = () => Promise.all(Object.keys(st.docs).map(flush));
+  const flushAll = () => Promise.all(Object.keys(st.docs).map(flush));
+  N.saveAll = flushAll;
 
   function renderStatus() {
     const el = $('ntStatus');
@@ -717,8 +783,8 @@
     if (st.swCreate) { try { open(await createNote(st.swCreate)); } catch (e) { fail(e); } }
   }
 
-  /* ---------- reading view: Obsidian-flavoured Markdown ---------- */
-  function safeUrl(u) { return /^(https?:|mailto:|#|\/api\/obsidian\/raw)/i.test(u) ? u : ''; }
+  /* ---------- reading view: Markdown with wikilinks, embeds, tags and properties ---------- */
+  function safeUrl(u) { return /^(https?:|mailto:|#|\/api\/notes\/raw)/i.test(u) ? u : ''; }
 
   function embed(target) {
     const [name, size] = target.split('|');
@@ -768,7 +834,7 @@
     return `<table><thead><tr>${head.map((c) => `<th>${c}</th>`).join('')}</tr></thead><tbody>${rows.slice(2).map((r) => `<tr>${cells(r).map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
   }
 
-  // Property value like Obsidian: `[a, b]` lists become chips, and tags become clickable tag pills.
+  // Property value: `[a, b]` lists become chips, and tags become clickable tag pills.
   function propVal(key, v) {
     const m = /^\[(.*)\]$/.exec(v);
     if (!m) return inline(v);
@@ -851,7 +917,7 @@
 
   async function onPreviewClick(e) {
     const cb = e.target.closest('input[type="checkbox"][data-line]');
-    if (cb) { // toggling a task edits the source line, like Obsidian's reading view
+    if (cb) { // toggling a task edits the source line
       const ln = fmOffset() + (+cb.dataset.line);
       const doc = st.docs[st.cur], text = doc.getLine(ln);
       if (text !== undefined) {

@@ -31,27 +31,14 @@ services:
     volumes:
       - pantau-data:/app/data
       - ${HOME}/.ssh/config:/root/.ssh/config:ro
-      # Notes: the Obsidian vault, at the same path as in the obsidian service (Pantau writes note files directly).
-      - ${OBSIDIAN_VAULT:-./vault}:/vault
+      # Notes: a host folder to use as a vault. Register /vault in Notes (vault menu > Add vault); the built-in
+      # vault lives in /app/data/notes. OBSIDIAN_VAULT is the old name of NOTES_VAULT and still works.
+      - ${NOTES_VAULT:-${OBSIDIAN_VAULT:-./vault}}:/vault
       - netbird-state:/var/lib/netbird # keeps the peer identity across "docker compose up --build"
     environment:
       - PANTAU_PORT=8080
       - PANTAU_DB=/app/data/pantau.db
 
-  # Headless Obsidian app for Notes: Pantau calls its CLI through the bridge on port 27124 (not published).
-  # OBSIDIAN_VAULT is the host folder of the vault, e.g. OBSIDIAN_VAULT=$HOME/notes docker compose up -d.
-  obsidian:
-    build:
-      context: .
-      target: obsidian
-    container_name: pantau-obsidian
-    restart: unless-stopped
-    shm_size: 256m # Chromium needs more than Docker's 64 MB /dev/shm
-    volumes:
-      - ${OBSIDIAN_VAULT:-./vault}:/vault
-      - obsidian-config:/root/.config/obsidian
-
 volumes:
   pantau-data:
-  obsidian-config:
   netbird-state:
